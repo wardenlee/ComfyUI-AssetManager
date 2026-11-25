@@ -1886,7 +1886,14 @@ app.registerExtension({
         const info = await fetchRunInfo(cur.run_dir);
         await saveWorkflowJson(info, cur.name);
       } }), "保存 workflow.json");
-      const delBtn = bindText($el("button.asm-btn.danger", { onclick: () => deleteOutputFile(list[idx]) }), "🗑 从硬盘删除");
+      // v1.3.11: 删除后由本预览自己的 list/show 推进到下一项 —— 旧实现由 deleteOutputFile
+      // 直接引用本函数局部的 list/show, 跨作用域必 ReferenceError: 首次删除落盘后界面不刷新。
+      const delBtn = bindText($el("button.asm-btn.danger", { onclick: () => deleteOutputFile(list[idx], (gone) => {
+        const at = list.indexOf(gone);
+        if (at >= 0) list.splice(at, 1);
+        if (!list.length) { closePreview(); return; }
+        show(Math.min(at < 0 ? 0 : at, list.length - 1));
+      }) }), "🗑 从硬盘删除");
       const mediaWrap = $el("div.mediaWrap", {}, [mediaBox, prevBtn, nextBtn]);
       const pn = $el("div.pn", {}, [
         $el("button.x", { textContent: "✕", onclick: () => closePreview() }),
@@ -1993,8 +2000,10 @@ app.registerExtension({
         statusMsg(t("下载失败") + (e && e.message ? "  " + e.message : ""));
       }
     }
-    // 删除单个 output 文件(已备份的连带删归档条目, 与网格预览的删除同语义)
-    async function deleteOutputFile(f) {
+    // 删除单个 output 文件(已备份的连带删备份条目, 与网格预览的删除同语义)
+    // v1.3.11: 翻页列表推进交给调用方 —— onGone(f) 由预览传入(从自己的列表移除并切到下一项)。
+    // 旧实现直接引用调用方局部的翻页列表与切页函数(v1.2.3 起即 ReferenceError: 首次删除落盘后界面不切换/不刷新)。
+    async function deleteOutputFile(f, onGone) {
       if (!f) return;
       const archived = !!f.run_dir;
       const msg = LANG === "zh"
@@ -2004,10 +2013,7 @@ app.registerExtension({
       const d = await postJSON("./asset/delete_output_file", { path: f.rel });
       if (!d.ok) { statusMsg(t("删除失败: ") + (terr(d.error) || "")); return; }
       statusMsg(t("已从硬盘删除"));
-      const at = list.indexOf(f);
-      if (at >= 0) list.splice(at, 1);
-      if (!list.length) closePreview();
-      else show(Math.min(at < 0 ? 0 : at, list.length - 1));
+      if (typeof onGone === "function") onGone(f);
       await loadRuns();
       await loadFolderTree();
       await loadFolder(folderPath);

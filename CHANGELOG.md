@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 > 本文件记录 **ComfyUI-AssetManager** 的所有重要改动，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.11] - 2026-11-25
+
+### Fixed · 修复
+
+- **Deleting from a single-file preview did nothing after the first click.** In the folder-view preview (and, since v1.3.8, in the grid/calendar preview when the backup library is hidden), the delete button called a helper that referenced the preview's local paging list from the outer scope. The file was removed on disk, but the preview then threw `ReferenceError: list is not defined` — so it never advanced to the next item and never refreshed; clicking delete again hit a file that no longer existed and silently failed. The helper now takes a completion callback from the preview, which removes the item from its own list and shows the next one (or closes the preview when the list is empty).<br>
+  **单文件预览里删除按钮第一次之后就没反应。** 文件夹视图预览（以及 v1.3.8 起隐藏备份库时的网格/日历预览）的删除按钮调用了一个辅助函数，而它引用了预览内部的翻页列表等局部变量（跨作用域）。文件其实已在磁盘上被删掉，但预览随后抛出 `ReferenceError: list is not defined` —— 既不切到下一张也不刷新；再点删除时文件已不存在，静默失败。现在该辅助函数接收预览传入的完成回调，由预览自己把条目从列表中移除并显示下一张（列表空了则关闭预览）。
+
 ## [1.3.10] - 2026-11-21
 
 ### Added · 新增
