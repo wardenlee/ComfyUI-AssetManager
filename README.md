@@ -8,10 +8,12 @@ An in-panel **asset manager** for ComfyUI that auto-archives every image/video/a
 
 - **Auto-archive** — a background thread watches the output directory and archives every asset instantly (on first run it also imports the assets already in the output directory), extracting **prompt / positive-negative / params (seed, steps, sampler…) / models & LoRA / full workflow** metadata (reads PNG/WebP embedded metadata and MP4/WebM ffmpeg metadata).<br>
   **自动归档** — 后台线程自动监视输出目录，新产物即时入库（首次运行也会归档 output 目录里已有的产物），并提取**提示词 / 正负词 / 参数(seed/steps/采样器…) / 模型与 LoRA / 完整工作流**元数据（读 PNG/WebP 内嵌元数据、MP4/WebM 的 ffmpeg 元数据）。
-- **Backup library switch · 备份目录开关** — a 「显示备份目录」 toggle in Asset settings (off by default). **Off = the backup library is invisible and read-only**: scan / audit / trash / repair / cleanup / download / delete are all refused, and the grid/calendar list the output directory instead (preview, download and delete still work there). **The background backup keeps running either way** — the switch never touches collection. **On = the full backup library**: entries with prompts/models plus every backup operation.<br>
-  **备份目录开关** — 资产设置里的「显示备份目录」开关（默认关）。**关 = 备份库不可见、不可操作**：扫描/体检/回收站/修复/清理旧产物/下载/删除一律拒绝，网格/日历改为列输出目录（在那边照样能预览、下载、删除）。**后台备份无论开关都照常跑** —— 开关永远不碰采集链路。**开 = 完整备份库**：带提示词/模型的条目，以及全部备份操作。
+- **Backup library switch · 备份目录开关** — a 「显示备份目录」 toggle in Settings (off by default). **Off = the backup library is invisible and read-only**: scan / audit / trash / repair / cleanup / download / delete are all refused, and the grid/calendar list the output directory instead (preview, download and delete still work there). **The background backup keeps running either way** — the switch never touches collection. **On = the full backup library**: entries with prompts/models plus every backup operation.<br>
+  **备份目录开关** — 设置面板里的「显示备份目录」开关（默认关）。**关 = 备份库不可见、不可操作**：扫描/体检/回收站/修复/清理旧产物/下载/删除一律拒绝，网格/日历改为列输出目录（在那边照样能预览、下载、删除）。**后台备份无论开关都照常跑** —— 开关永远不碰采集链路。**开 = 完整备份库**：带提示词/模型的条目，以及全部备份操作。
 - **Three views** — grid view + **calendar view** (grouped by date, with daily image/video/audio count badges; click a day to see that day's assets) + **folder view** (see below).<br>
   **三视图浏览** — 网格视图 + **日历视图**（按日期归档，每天显示图/视频/音频数量徽标，点某天看当天产物）+ **文件夹视图**（见下）。
+- **Maximised viewing area · 看图空间最大化** — the overlay hugs the bottom edge of the screen and the panel is `88vw × 94vh` (`max-width:1800px`, top corners only); the title row is merged into the toolbar, so there is **one** row at the top and **none** at the bottom (the status text became a floating toast that fades after 2.5 s); and the single-item preview moved its file info and buttons into a **right-hand column** — media on the left, data on the right. At 1920×1080 logical the grid area gains ≈137 px of height over v1.3.11, and the preview's media area ≈236 px.<br>
+  **看图空间最大化** —— 遮罩贴屏幕底边，面板 `88vw × 94vh`（`max-width:1800px`，只圆上面两角）；标题行并入工具栏，顶部只有**一行**、底部**零行**（状态文字改成 2.5 秒淡出的浮动 toast）；单图预览把文件信息与按钮挪到**右侧一栏** —— 左边看图、右边看数据。在 1920×1080 逻辑分辨率下，网格区比 v1.3.11 高约 137px，单图预览的媒体区高约 236px。
 - **Folder view** — a third view, side by side with grid and calendar, that browses your output directory as a **folder tree in the left panel** while the **right panel stays a pure image grid** (no buttons eating into your viewing area): **create / rename / delete** folders in place (deleting a non-empty folder asks for confirmation first), click any folder in the tree — or just press `↑` / `↓` — and the right panel switches to that folder's images immediately. A clickable breadcrumb replaces the old "up" button, so jumping to any parent takes one click. The left and right panels **scroll independently**, so reading the tree never drags the images with it; a `根` (Root) row sits at the top of the tree, and long folder names **wrap** instead of being cut off.<br>
   **文件夹视图** — 与网格、日历并列的第三个视图：**左栏是文件夹树**，**右栏保持纯图片网格**（不再被按钮挤占看图区域）。可就地**新建 / 改名 / 删除**文件夹（删非空会先二次确认）；点树中任一文件夹、或直接按 `↑` / `↓`，右侧**立刻**切到该文件夹的图片；可点面包屑取代原来的「上级」按钮，回任一层都只要一次点击。**左右两栏各自独立滚动**，翻树不会把图片一起带走；树顶有 `根` 行，文件夹名过长会**自动换行**而不是被截断。
 - **Folder preview pages like the other views · 文件夹视图也能翻页** — opening an image inside the folder view gives you the same `←` / `→` (and on-screen arrows) paging as the grid and calendar: wraps around, shows `n / total`, preloads neighbours, `Esc` closes.<br>
@@ -93,7 +95,7 @@ An in-panel **asset manager** for ComfyUI that auto-archives every image/video/a
 |---|---|
 | ![Grid](assets/screenshots/PixPin_2026-09-19_23-45-58.png) | ![Calendar](assets/screenshots/PixPin_2026-09-20_00-15-18.png) |
 
-| Preview · 预览详情 | Settings · 资产设置 | Browse · 目录点选 |
+| Preview · 预览详情 | Settings · 设置 | Browse · 目录点选 |
 |---|---|---|
 | ![Preview](assets/screenshots/03-preview.png) | ![Settings](assets/screenshots/04-settings.png) | ![Browse](assets/screenshots/05-browse-dir.png) |
 
@@ -123,10 +125,10 @@ Download the repo zip and extract it into `ComfyUI/custom_nodes/`, keeping the f
 
 1. Start ComfyUI and click "**Asset Manager**" in the top menu bar to open the panel.<br>
    启动 ComfyUI，顶部菜单栏点「**资产管理**」打开面板。
-2. Top toolbar: search box, view switch (grid / calendar / **folder**), all/image/video/audio filter, **Sort**, multi-select, backup, scan, settings.<br>
-   顶部工具栏：搜索框、视图切换（网格 / 日历 / **文件夹**）、全部/图片/视频/音频过滤、**排序**、多选、备份、扫描、资产设置。
-3. Click an asset → preview dialog: copy prompt / download the file / delete from disk. (The workflow is still embedded in every PNG/MP4 and kept in each archive entry's `info.json`.)<br>
-   点产物 → 预览弹窗：复制提示词 / 下载文件 / 从硬盘删除。（工作流元数据仍内嵌在每个 PNG/MP4 里，也保留在归档条目的 `info.json` 中。）
+2. Top toolbar — **one single row**: search box, view switch (grid / calendar / **folder**), all/image/video/audio filter, the sort dropdown, multi-select, backup, `下载`, `扫描`, a `更多 ▾` menu holding the low-frequency maintenance actions (audit / trash / repair / cleanup), then `设置` and `✕` at the far right. Buttons carry no icons, so nothing wraps onto a second line; the status text no longer occupies a row of its own — it appears as a toast above the bottom edge.<br>
+   顶部工具栏**只有一行**：搜索框、视图切换（网格 / 日历 / **文件夹**）、全部/图片/视频/音频过滤、排序下拉、多选、备份、`下载`、`扫描`、收纳低频维护动作的「更多 ▾」（体检 / 回收站 / 修复 / 清理旧产物），最右侧是 `设置` 与 `✕`。按钮不带图标，所以不会挤到第二行；状态文字不再单独占一行，改成浮出在底部上方的 toast。
+3. Click an asset → preview dialog: the media takes the whole left side (with `←` / `→` and `n / total` overlaid on it), while the file info, the prompt box and the buttons (copy prompt / download the file / delete from disk) sit in a right-hand column. (The workflow is still embedded in every PNG/MP4 and kept in each archive entry's `info.json`.)<br>
+   点产物 → 预览弹窗：媒体占满左侧整块（`←` / `→` 与 `n / 总数` 浮在它上面），文件信息、提示词框与按钮（复制提示词 / 下载文件 / 从硬盘删除）在右侧一栏。（工作流元数据仍内嵌在每个 PNG/MP4 里，也保留在归档条目的 `info.json` 中。）
 4. **Folder view**: the left panel top holds two compact button rows (`新建` / `改名` / `删除` / `刷新` for folders, then `多选` / `剪切` / `粘贴` / `下载` for the ticked items — no icons, to save space); below them the breadcrumb and then the **whole folder tree** of your output directory (a `根` row on top). Click any folder, or walk the tree with `↑` / `↓`, and the right panel switches to that folder's images right away; the tree keeps its place while you move around, so nothing jumps. `新建` creates inside the current folder; `改名` acts on the current folder. To move assets: turn on `多选`, tick the assets in the right panel, press `剪切`, walk to the target folder, press `粘贴`. To download: tick files, or tick folders (the ticks are visible, and folder/file selection are mutually exclusive), then press `下载` — folder downloads include sub-folders. Opening a file shows the same preview buttons as the other views.<br>
    **文件夹视图**：左栏顶部是两行紧凑按钮（文件夹操作用 `新建` / `改名` / `删除` / `刷新`，勾选后的操作用 `多选` / `剪切` / `粘贴` / `下载`，**都不带图标以省空间**）；下面依次是面包屑与输出目录的**整棵文件夹树**（最上面一行是 `根`）。点任一文件夹、或用 `↑` / `↓` 走树，右侧**立刻**切到该文件夹的图片；来回切换时树的位置保持不变，不会上下跳。`新建` 建在当前文件夹内；`改名` 作用于当前文件夹。搬移资产：打开 `多选`，在右栏勾选资产 → `剪切` → 走到目标文件夹 → `粘贴`。下载：勾选文件、或勾选文件夹（勾选可见，且文件与文件夹选中互斥），再点 `下载` —— 下载文件夹会**连子目录一起下**。点开文件后，预览里的按钮与其它视图一致。
 5. **Sort**: pick created time / last-opened time / name, each ascending or descending — the choice applies to the folder list, the asset grid and the calendar day list, and is remembered.<br>
@@ -134,8 +136,8 @@ Download the repo zip and extract it into `ComfyUI/custom_nodes/`, keeping the f
 
 ## ⚙️ Configuration · 配置
 
-A `config.json` is generated on your first settings save (template at [`config.example.json`](config.example.json)). Everything can also be changed in the panel's "⚙ Settings".<br>
-首次保存设置时自动生成 `config.json`（模板见 [`config.example.json`](config.example.json)）。所有配置也可在面板「⚙ 资产设置」里直接改：
+A `config.json` is generated on your first settings save (template at [`config.example.json`](config.example.json)). Everything can also be changed in the panel's "Settings".<br>
+首次保存设置时自动生成 `config.json`（模板见 [`config.example.json`](config.example.json)）。所有配置也可在面板「设置」里直接改：
 
 | Key · 键 | Description · 说明 |
 |---|---|
@@ -174,8 +176,8 @@ A `config.json` is generated on your first settings save (template at [`config.e
   **在文件夹视图里剪切粘贴搬移资产时，归档链接会一起搬。** 归档副本仍留在库里原来的位置，只改写条目记录的来源路径，所以 ComfyUI 照样能预览、删除时也照样把两份都删掉；目标文件夹里同名冲突会自动加 `_1` 后缀，绝不覆盖。
 - **Renaming does the same.** Renaming a folder relinks **every** asset inside it (including sub-folders), so nothing gets archived twice. Your recorded "last opened" time follows the move/rename too, so sorting by it stays correct.<br>
   **改名同理。** 文件夹改名会把里面**每一个**资产（含子目录）的归档链接一起改写，所以不会出现重复归档；你的「打开时间」记录也会跟着搬/改名一起迁移，按它排序依然正确。
-- **The running version is visible in the panel.** Next to the panel title you'll see the plugin version (e.g. `v1.2.4`), so after a `git pull` + hard refresh you can tell at a glance whether the browser actually picked up the new build.<br>
-  **面板里能看到当前版本号。** 标题右侧会显示插件版本（如 `v1.2.4`），`git pull` + 硬刷新后一眼就能确认浏览器是否已加载新版本。
+- **The running version is visible in the settings panel.** At the bottom of the settings panel you'll see `当前版本: v1.3.12`, so after a `git pull` + hard refresh you can tell at a glance whether the browser actually picked up the new build (the main panel's top row no longer spends space on it).<br>
+  **设置面板里能看到当前版本号。** 设置面板底部会显示 `当前版本: v1.3.12`，`git pull` + 硬刷新后一眼就能确认浏览器是否已加载新版本（主面板顶部那一行不再为它让位）。
 - **Keyboard navigation is scoped.** `↑` / `↓` only drive the folder tree while the Asset Manager panel is open, the folder view is active, no large preview is open, and the focus is not in a text field — ComfyUI's own canvas shortcuts are untouched in every other case.<br>
   **键盘导航有作用域限制。** 只有「资产面板已打开 + 处于文件夹视图 + 没开大图预览 + 焦点不在输入框」时，`↑` / `↓` 才驱动文件夹树；其余情况完全不影响 ComfyUI 画布自身的快捷键。
 - **Folder downloads are recursive and capped.** Downloading a selected folder walks its sub-folders and saves every file at once (5000-file cap — above that the download stops with a message instead of silently dropping files).<br>

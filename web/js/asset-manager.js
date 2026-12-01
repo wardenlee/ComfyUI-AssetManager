@@ -3,14 +3,21 @@ const $el = window.comfyAPI.ui.$el;
 const ComfyButton = window.comfyAPI.button.ComfyButton;
 
 const STYLE = `
-.asm-overlay { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; }
-.asm-panel { width:94vw; height:92vh; max-width:1600px; background:var(--comfy-menu-bg, #202020); border:1px solid var(--border-color, #444); border-radius:10px; display:flex; flex-direction:column; overflow:hidden; color:var(--fg-color, #eee); font-family:var(--font-family, sans-serif); }
-.asm-header { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--border-color,#444); }
-.asm-header h2 { font-size:15px; margin:0; font-weight:600; }
-.asm-header .sp { flex:1; }
-.asm-x { background:none; border:none; color:var(--fg-color,#eee); font-size:20px; cursor:pointer; }
-.asm-toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 14px; border-bottom:1px solid var(--border-color,#444); }
-.asm-search { flex:0 0 170px; background:var(--comfy-input-bg,#333); border:1px solid var(--border-color,#444); color:var(--input-text,#eee); border-radius:6px; padding:6px 10px; font-size:13px; }
+/* v1.3.12(用户 2026-12-01): 宽 88vw / 高 94vh, 底部贴屏幕边(顶部留 6%), 像抽屉从底部升起 ——
+   原来的 94vw/92vh 居中会让上下都空着, 中间的内容区反而被顶栏和底栏吃光。 */
+.asm-overlay { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.55); display:none; align-items:flex-end; justify-content:center; }
+.asm-panel { position:relative; width:88vw; height:94vh; max-width:1800px; background:var(--comfy-menu-bg, #202020); border:1px solid var(--border-color, #444); border-radius:10px 10px 0 0; display:flex; flex-direction:column; overflow:hidden; color:var(--fg-color, #eee); font-family:var(--font-family, sans-serif); }
+.asm-x { background:none; border:none; color:var(--fg-color,#eee); font-size:20px; cursor:pointer; flex:0 0 auto; padding:0 2px; }
+/* v1.3.12: 标题行与按钮行合并成顶部 1 行(省 42px), nowrap + 搜索框弹性保证不换行;
+   1920 逻辑宽下常显控件约 1304px, 行内可用 1661px, 余量 357px。 */
+.asm-toolbar { display:flex; gap:8px; align-items:center; flex-wrap:nowrap; overflow:visible; padding:9px 14px; border-bottom:1px solid var(--border-color,#444); flex:0 0 auto; }
+.asm-toolbar h2 { font-size:14px; margin:0 8px 0 0; font-weight:600; white-space:nowrap; flex:0 0 auto; }
+.asm-toolbar .asm-btn, .asm-toolbar .asm-sort, .asm-toolbar .asm-lbl { flex:0 0 auto; white-space:nowrap; }
+.asm-search { flex:1 1 150px; min-width:92px; background:var(--comfy-input-bg,#333); border:1px solid var(--border-color,#444); color:var(--input-text,#eee); border-radius:6px; padding:6px 10px; font-size:13px; }
+/* v1.3.12: 「更多 ▾」收纳低频维护动作(体检/回收站/修复/清理旧产物) */
+.asm-more { position:relative; display:flex; align-items:center; flex:0 0 auto; }
+.asm-moremenu { position:absolute; top:calc(100% + 6px); right:0; min-width:124px; display:none; flex-direction:column; gap:4px; padding:6px; background:var(--comfy-menu-bg,#202020); border:1px solid var(--border-color,#444); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.45); z-index:6; }
+.asm-moremenu .asm-btn { text-align:left; }
 .asm-btn { background:var(--comfy-input-bg,#333); border:1px solid var(--border-color,#444); color:var(--fg-color,#eee); border-radius:6px; padding:6px 12px; cursor:pointer; font-size:13px; }
 .asm-btn.on { border-color:var(--comfy-menu-bg, #5b8cff); color:#5b8cff; }
 .asm-btn.primary { background:#2368b0; border-color:#2368b0; color:#fff; }
@@ -64,15 +71,25 @@ const STYLE = `
 /* 弹窗预览 */
 .asm-modal { position:fixed; inset:0; z-index:10001; display:none; align-items:center; justify-content:center; }
 .asm-modal .bk { position:absolute; inset:0; background:rgba(0,0,0,.72); }
+/* v1.3.12(用户 2026-12-01): 预览从「上媒体 + 下数据」改成「左媒体 + 右信息栏」——
+   底部的数据行/提示词框/按钮原先固定吃掉约 287px, 媒体区只剩 ~707px;
+   改右侧栏后媒体区拿到几乎全高(~943px), 且右侧栏能竖向把提示词看全。
+   注意: .pn 是全部弹窗(设置/浏览目录/体检/回收站/清理)共用的外壳, 默认仍是纵向;
+   只有预览用 .pn.split 走左右分栏, 免得把别的弹窗一起改乱。 */
 .asm-modal .pn { position:relative; background:var(--comfy-menu-bg,#202020); border:1px solid var(--border-color,#444); border-radius:12px; width:min(1208px,94vw); height:92vh; max-height:92vh; box-sizing:border-box; display:flex; flex-direction:column; overflow:hidden; padding:18px; }
+.asm-modal .pn.split { flex-direction:row; align-items:stretch; gap:14px; width:min(1400px,88vw); }
 .asm-modal video, .asm-modal img { max-width:100%; border-radius:8px; display:block; margin:0 auto; }
-.asm-modal video { max-height:55vh; }
-.asm-modal .rows { margin-top:12px; font-size:12px; color:var(--descrip-text,#aaa); }
-.asm-modal textarea { width:100%; height:72px; background:var(--comfy-input-bg,#333); border:1px solid var(--border-color,#444); color:var(--input-text,#eee); border-radius:6px; padding:8px; font-size:12px; margin-top:6px; }
+.asm-modal .rows { margin-top:0; font-size:12px; color:var(--descrip-text,#aaa); word-break:break-all; line-height:1.6; }
+.asm-modal textarea { width:100%; height:72px; background:var(--comfy-input-bg,#333); border:1px solid var(--border-color,#444); color:var(--input-text,#eee); border-radius:6px; padding:8px; font-size:12px; margin-top:6px; box-sizing:border-box; }
+/* 右侧信息栏: 数据 → 提示词(弹性撑满) → 按钮, 整栏自己滚 */
+.asm-modal .side { flex:0 0 340px; min-width:0; min-height:0; display:flex; flex-direction:column; gap:8px; padding-top:14px; overflow:auto; }
+.asm-modal .side textarea { flex:1 1 auto; height:auto; min-height:120px; margin-top:0; resize:none; }
+.asm-modal .side .btns { margin-top:0; }
+.asm-modal .side .lbl { font-size:12px; color:var(--descrip-text,#aaa); }
 .asm-modal .btns { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
 .asm-modal .x { position:absolute; top:8px; right:12px; background:none; border:none; color:var(--fg-color,#eee); font-size:20px; cursor:pointer; z-index:2; }
 /* 预览翻页(箭头/计数贴图片与面板内缘, 不贴屏幕边) */
-.asm-modal .mediaWrap { position:relative; flex:1; min-height:0; margin-top:14px; padding:0 56px; }
+.asm-modal .mediaWrap { position:relative; flex:1 1 auto; min-width:0; min-height:0; margin-top:0; padding:0 46px; }
 .asm-modal .media { display:flex; align-items:center; justify-content:center; width:100%; height:100%; min-height:100px; background:#000; border-radius:8px; overflow:hidden; }
 .asm-modal .media img, .asm-modal .media video { max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; }
 .asm-modal .pvbar { position:absolute; top:2px; left:50%; transform:translateX(-50%); z-index:3; background:rgba(0,0,0,.66); border:1px solid rgba(255,255,255,.16); border-radius:12px; padding:3px 12px; font-size:11px; color:#eee; letter-spacing:.5px; white-space:nowrap; pointer-events:none; }
@@ -89,7 +106,10 @@ const STYLE = `
 .asm-set input[type="checkbox"] { flex:0 0 auto; width:auto; cursor:pointer; }
 .asm-set input[type="number"] { flex:0 0 auto; width:110px; }
 .asm-set .chk { display:flex; gap:8px; align-items:center; margin:8px 0; font-size:13px; }
-.asm-status { padding:8px 14px; border-top:1px solid var(--border-color,#444); font-size:12px; color:var(--descrip-text,#aaa); min-height:18px; }
+/* v1.3.12: 状态提示从「底部占一行」改成浮层 toast —— 不占布局高度, 2.5 秒淡出。
+   它是变长文本("已删除 3 项"/错误详情), 挤进顶部单行会把行撑爆。 */
+.asm-status { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); max-width:70%; padding:6px 16px; border-radius:14px; background:rgba(18,18,18,.92); border:1px solid var(--border-color,#444); font-size:12px; color:#eee; opacity:0; transition:opacity .2s ease; pointer-events:none; z-index:5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.asm-status.show { opacity:1; }
 /* 排序下拉 / 文件夹视图 */
 .asm-sort { background:var(--comfy-input-bg,#333); border:1px solid var(--border-color,#444); color:var(--input-text,#eee); border-radius:6px; padding:6px 8px; font-size:13px; }
 .asm-lbl { font-size:12px; color:var(--descrip-text,#aaa); }
@@ -348,6 +368,14 @@ app.registerExtension({
       "当天没有备份产物": "No backups on this day",
       "该文件未备份，没有提示词元数据": "Not backed up — no prompt metadata",
       "备份体检": "Backup audit",
+      // ---- v1.3.12: 顶部压成单行(去 emoji 图标 / 标题并入 / 设置改名 / 更多菜单)新增的键 ----
+      "扫描": "Scan",
+      "设置": "Settings",
+      "删除选中": "Delete selected",
+      "下载选中": "Download selected",
+      "更多 ▾": "More ▾",
+      "当前版本: ": "Version: ",
+      "下载确认": "Confirm download",
       "已备份": "Backed up",
       "未备份": "Not backed up",
       "备份失效": "Backup broken",
@@ -700,7 +728,7 @@ app.registerExtension({
     const fNewBtn = bindText($el("button.asm-btn", { onclick: () => newFolder() }), "新建");
     const fRenBtn = bindText($el("button.asm-btn", { onclick: () => renameFolder() }), "改名");
     const fDelBtn = bindText($el("button.asm-btn.danger", { onclick: () => deleteFolder() }), "删除");
-    // 「多选」复用现有 multi/selected 状态, 与工具栏的「☑ 多选」同步高亮
+    // 「多选」复用现有 multi/selected 状态, 与工具栏的「多选」同步高亮
     const fMultiBtn = bindText($el("button.asm-btn", { onclick: () => toggleMulti() }), "多选");
     const fCutBtn = bindText($el("button.asm-btn", { onclick: () => cutSelected() }), "剪切");
     const fPasteBtn = bindText($el("button.asm-btn", { onclick: () => pasteClipboard() }), "粘贴");
@@ -755,18 +783,18 @@ app.registerExtension({
     }
 
     const multiBtn = $el("button.asm-btn", { onclick: toggleMulti });
-    bindText(multiBtn, "☑ 多选");
+    bindText(multiBtn, "多选");
     const batchBtn = $el("button.asm-btn.danger", { onclick: batchDelete, style: { display: "none" } });
-    bindText(batchBtn, "🗑 删除选中");
+    bindText(batchBtn, "删除选中");
 
     const settingsBtn = $el("button.asm-btn", { onclick: openSettings });
-    bindText(settingsBtn, "⚙ 资产设置");
+    bindText(settingsBtn, "设置");
     const batchDownloadBtn = $el("button.asm-btn", { onclick: downloadSelected, style: { display: "none" } });
-    bindText(batchDownloadBtn, "⬇ 下载选中");
+    bindText(batchDownloadBtn, "下载选中");
     const downloadBtn = $el("button.asm-btn", { onclick: confirmDownload });
-    bindText(downloadBtn, "⬇ 下载");
+    bindText(downloadBtn, "下载");
     const scanBtn = $el("button.asm-btn", { onclick: doScan });
-    bindText(scanBtn, "⟳ 扫描");
+    bindText(scanBtn, "扫描");
     // v1.2.9: 备份体检(只读清单, 零删除) —— §6(C)-①
     const auditBtn = $el("button.asm-btn", { onclick: openAudit });
     bindText(auditBtn, "体检");
@@ -796,7 +824,22 @@ app.registerExtension({
       if (view === "folder") renderTree();   // 左栏树列表也按新 sortMode 重排
     };
     relabelers.push(fillSortSel);
+    const panelTitle = $el("h2");
+    bindText(panelTitle, "资产管理");
+    // v1.3.12(用户 2026-12-01): 标题行 + 按钮行 + 底部状态行 → 顶部单行; 版本号与所有 emoji 图标取消。
+    // 低频维护动作(体检/回收站/修复/清理旧产物)收进「更多 ▾」, 下载与扫描留在外面常显。
+    const moreMenu = $el("div.asm-moremenu", {}, [auditBtn, trashBtn, repairBtn, cleanupBtn]);
+    const moreBtn = bindText($el("button.asm-btn", { onclick: (e) => { e.stopPropagation(); toggleMore(); } }), "更多 ▾");
+    const moreWrap = $el("div.asm-more", {}, [moreBtn, moreMenu]);
+    function toggleMore(force) {
+      const on = (force === undefined) ? (moreMenu.style.display !== "flex") : !!force;
+      moreMenu.style.display = on ? "flex" : "none";
+    }
+    // 点别处收菜单(Esc 也一样) —— 只挂一次, 菜单关着时立即返回
+    document.addEventListener("click", () => { if (moreMenu.style.display === "flex") toggleMore(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleMore(false); });
     const toolbar = $el("div.asm-toolbar", {}, [
+      panelTitle,
       q,
       mkViewBtn("网格", "grid"),
       mkViewBtn("日历", "cal"),
@@ -805,36 +848,19 @@ app.registerExtension({
       mkKindBtn("图片", "image"),
       mkKindBtn("视频", "video"),
       mkKindBtn("音频", "audio"),
-      bindText($el("span.asm-lbl"), "排序"),
       sortSel,
       multiBtn,
       batchBtn,
       batchDownloadBtn,
-      settingsBtn,
       downloadBtn,
       scanBtn,
-      auditBtn,
-      trashBtn,
-      repairBtn,
-      cleanupBtn,
+      moreWrap,
+      settingsBtn,
       countEl,
+      $el("button.asm-x", { textContent: "✕", onclick: closePanel }),
     ]);
 
-    const panelTitle = $el("h2");
-    bindText(panelTitle, "🗂 资产管理");
-    // v1.2.4: 标题旁常显运行版本 —— 部署靠 pull + Ctrl+F5, 一眼就能确认浏览器跑的是哪一版
-    const verEl = $el("span", { textContent: "", style: { fontSize: "11px", color: "var(--descrip-text,#999)" } });
-    const panel = $el("div.asm-panel", {}, [
-      $el("div.asm-header", {}, [
-        panelTitle,
-        verEl,
-        $el("span.sp"),
-        $el("button.asm-x", { textContent: "✕", onclick: closePanel }),
-      ]),
-      toolbar,
-      body,
-      status,
-    ]);
+    const panel = $el("div.asm-panel", {}, [toolbar, body, status]);
     body.appendChild(gridEl);
     body.appendChild(calWrap);
     body.appendChild(folderWrap);
@@ -1437,6 +1463,9 @@ app.registerExtension({
     function updateArchiveBtns() {
       const hidden = !archiveShown();
       [auditBtn, trashBtn, repairBtn, cleanupBtn].forEach((b) => { b.style.display = hidden ? "none" : ""; });
+      // v1.3.12: 这 4 个全在「更多」菜单里 → 备份库隐藏时整个「更多」也收起, 免得留个空菜单
+      moreWrap.style.display = hidden ? "none" : "";
+      if (hidden) toggleMore(false);
     }
 
     // ---------- 多选 / 批量删除 ----------
@@ -1450,9 +1479,9 @@ app.registerExtension({
       } else if (multi && selected.size > 0) {
         multiBtn.style.display = "";
         batchBtn.style.display = "";
-        batchBtn.textContent = t("🗑 删除选中") + "(" + selected.size + ")";
+        batchBtn.textContent = t("删除选中") + "(" + selected.size + ")";
         batchDownloadBtn.style.display = "";
-        batchDownloadBtn.textContent = t("⬇ 下载选中") + "(" + selected.size + ")";
+        batchDownloadBtn.textContent = t("下载选中") + "(" + selected.size + ")";
       } else {
         multiBtn.style.display = "";
         batchBtn.style.display = "none";
@@ -1756,15 +1785,18 @@ app.registerExtension({
       } }), "保存 workflow.json");
       const delBtn = bindText($el("button.asm-btn.danger"), "🗑 从硬盘删除");
 
-      const mediaWrap = $el("div.mediaWrap", {}, [mediaBox, prevBtn, nextBtn]);
-      const pn = $el("div.pn", {}, [
-        $el("button.x", { textContent: "✕", onclick: () => closePreview() }),
-        pagerEl,
-        mediaWrap,
+      // v1.3.12: 左栏媒体(页码与箭头跟着媒体走), 右栏信息(数据 + 提示词 + 按钮)
+      const mediaWrap = $el("div.mediaWrap", {}, [mediaBox, prevBtn, nextBtn, pagerEl]);
+      const side = $el("div.side", {}, [
         rowsEl,
-        bindText($el("label", { style: { fontSize: "12px" } }), "提示词"),
+        bindText($el("label.lbl"), "提示词"),
         ta,
         $el("div.btns", {}, [copyBtn, dlBtn, wfBtn, delBtn]),
+      ]);
+      const pn = $el("div.pn.split", {}, [
+        $el("button.x", { textContent: "✕", onclick: () => closePreview() }),
+        mediaWrap,
+        side,
       ]);
       m.appendChild($el("div.bk", { onclick: () => closePreview() }));
       m.appendChild(pn);
@@ -1894,17 +1926,20 @@ app.registerExtension({
         if (!list.length) { closePreview(); return; }
         show(Math.min(at < 0 ? 0 : at, list.length - 1));
       }) }), "🗑 从硬盘删除");
-      const mediaWrap = $el("div.mediaWrap", {}, [mediaBox, prevBtn, nextBtn]);
-      const pn = $el("div.pn", {}, [
-        $el("button.x", { textContent: "✕", onclick: () => closePreview() }),
-        pagerEl,
-        mediaWrap,
+      // v1.3.12: 左栏媒体(页码与箭头跟着媒体走), 右栏信息(数据 + 提示词 + 按钮)
+      const mediaWrap = $el("div.mediaWrap", {}, [mediaBox, prevBtn, nextBtn, pagerEl]);
+      const side = $el("div.side", {}, [
         rowsEl,
-        bindText($el("label", { style: { fontSize: "12px" } }), "提示词"),
+        bindText($el("label.lbl"), "提示词"),
         ta,
         $el("div.btns", {}, [copyBtn, dlBtn, wfBtn, delBtn,
           bindText($el("button.asm-btn", { onclick: () => closePreview() }), "关闭"),
         ]),
+      ]);
+      const pn = $el("div.pn.split", {}, [
+        $el("button.x", { textContent: "✕", onclick: () => closePreview() }),
+        mediaWrap,
+        side,
       ]);
       m.appendChild($el("div.bk", { onclick: () => closePreview() }));
       m.appendChild(pn);
@@ -2119,7 +2154,7 @@ app.registerExtension({
 
       const pn = $el("div.pn", {}, [
         $el("button.x", { textContent: "✕", onclick: () => m.remove() }),
-        bindText($el("h2", { style: { margin: "0 0 10px", fontSize: "15px" } }), "⚙ 资产设置"),
+        bindText($el("h2", { style: { margin: "0 0 10px", fontSize: "15px" } }), "设置"),
         $el("div.asm-set", {}, [
           row("输出目录", fOut, true),
           row("备份目录", fArch, true),
@@ -2145,6 +2180,11 @@ app.registerExtension({
           bindText($el("button.asm-btn.primary", { onclick: saveSettings }), "保存设置"),
         ]),
         bindText($el("div", { style: { fontSize: "11px", color: "var(--descrip-text,#aaa)", marginTop: "10px" } }), "下载默认只保存图片/视频本体并全部平铺（缩略图始终不下载, 不建每张图的文件夹）; 需要元数据或文件夹时勾选上面的两个开关。改备份/下载目录后新产物进入新目录, 旧数据保留; 输出目录切换重启 ComfyUI 后仍生效; 自动备份/自动下载开关和扫描间隔即时生效。下载目录: 点「浏览…」可在系统对话框选择本地目录（授权后下载/自动下载直接写入该目录, 无需经过浏览器下载; 未授权时使用浏览器默认下载目录）。"),
+        // v1.3.12: 版本号从顶部挪到这里 —— 顶部保持干净, 排障时仍能一眼查出跑的是哪一版
+        $el("div", { style: { fontSize: "11px", color: "var(--descrip-text,#999)", marginTop: "8px" } }, [
+          bindText($el("span"), "当前版本: "),
+          $el("span", { textContent: "v" + ((curConfig && curConfig.version) || "?") }),
+        ]),
       ]);
       m.appendChild($el("div.bk", { onclick: () => m.remove() }));
       m.appendChild(pn);
@@ -2614,7 +2654,7 @@ app.registerExtension({
       m.style.display = "flex";
       const pn = $el("div.pn", {}, [
         $el("button.x", { textContent: "✕", onclick: () => m.remove() }),
-        bindText($el("h2", { style: { margin: "0 0 12px", fontSize: "15px" } }), "⬇ 下载确认"),
+        bindText($el("h2", { style: { margin: "0 0 12px", fontSize: "15px" } }), "下载确认"),
         bindText($el("div", { style: { fontSize: "13px", marginBottom: "6px" } }), zipMode ? "将打包下载以下内容:" : "将逐个保存以下文件:"),
         $el("div", { style: { fontSize: "13px", color: "var(--descrip-text,#aaa)", marginBottom: "12px", lineHeight: "1.8" } }, [
           document.createTextNode(what + layout),
@@ -2899,7 +2939,7 @@ app.registerExtension({
             m.remove();
             await loadRuns(); refresh();
           } else statusMsg(t("清理失败") + " " + terr(r && r.error));
-        } }), "🗑 删除选中"));
+        } }), "删除选中"));
       }
       btns.appendChild(bindText($el("button.asm-btn", { onclick: () => m.remove() }), "关闭"));
       pn.appendChild(btns);
@@ -2908,7 +2948,15 @@ app.registerExtension({
       document.body.appendChild(m);
     }
 
-    function statusMsg(s) { status.textContent = s; }
+    // v1.3.12: 状态提示 = 浮层 toast(底部中央, 2.5 秒淡出), 不再占布局高度
+    let statusTimer = null;
+    function statusMsg(s) {
+      status.textContent = s || "";
+      if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
+      if (!s) { status.classList.remove("show"); return; }
+      status.classList.add("show");
+      statusTimer = setTimeout(() => { status.classList.remove("show"); statusTimer = null; }, 2500);
+    }
 
     // ---------- 打开/关闭 ----------
     // v1.3.9: 数据源二选一 —— 勾选「显示备份目录」读归档库(/asset/list),
@@ -2942,8 +2990,7 @@ app.registerExtension({
     async function loadRuns() {
       // 先取配置: 网格/日历读哪个源由开关决定, 必须比清单先知道
       try { curConfig = await (await fetch("./asset/config")).json(); } catch (e) {}
-      // v1.2.4: 把插件版本显示在标题旁(拿不到就留空, 不影响其它功能)
-      try { if (curConfig && curConfig.version) verEl.textContent = "v" + curConfig.version; } catch (e) {}
+      // v1.3.12: 顶部不再显示版本号(用户 2026-12-01) —— 改在「设置」面板底部展示, 排障仍可查
       if (!archiveShown()) { await loadOutputRuns(); return; }
       const res = await fetch("./asset/list");
       const d = await res.json();

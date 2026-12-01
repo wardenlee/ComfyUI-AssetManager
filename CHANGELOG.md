@@ -5,6 +5,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 > 本文件记录 **ComfyUI-AssetManager** 的所有重要改动，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.12] - 2026-12-01
+
+### Changed · 变更
+
+- **The panel now uses the screen instead of shrinking away from it.** The overlay hugs the bottom edge (`align-items:flex-end`) and the panel is `88vw × 94vh` (`max-width:1800px`, top corners rounded only), so it reads as a full workspace sheet rather than a floating box. On the user's 3840×2160 @200% screen (1920×1080 logical) the panel goes from `1204×994` to `1690×1015`, and the area **above** the toolbar shrinks to the 6% strip that is left over. Old: `94vw × 92vh`, `max-width:1600px`, centred, all four corners rounded.<br>
+  **面板改成"贴底铺开"，不再往里缩。** 遮罩改为底部对齐（`align-items:flex-end`），面板 `88vw × 94vh`（`max-width:1800px`，只圆上面两角）—— 观感是铺开的工作区，而不是浮在中间的方框。在用户的 3840×2160 @200% 屏（逻辑 1920×1080）上，面板由 `1204×994` 变成 `1690×1015`，工具栏上方只剩 6% 的屏幕边。旧值：`94vw × 92vh`、`max-width:1600px`、居中、四角圆角。
+- **Two rows at the top collapsed into one, and the bottom row is gone entirely.** The title row used to be a separate `.asm-header` (title + version + ✕, 42px) stacked on top of the toolbar (buttons, 42px), with a third row at the bottom reserved for status text. The title is now the first item *inside* the toolbar, and the status line became a floating toast (`position:absolute`, 2.5 s fade, `pointer-events:none`) that reserves no height. Net effect: **one** row at the top, **zero** rows at the bottom, and the freed height goes to the media area. The toolbar is `flex-wrap:nowrap` with an elastic search box (`flex:1 1 150px; min-width:92px`) so nothing wraps — at 1920 logical width the always-visible controls take ≈1304px inside a ≈1661px row, leaving ≈357px of headroom.<br>
+  **顶部两行并成一行，底部那行直接取消。** 以前是独立的 `.asm-header`（标题 + 版本号 + ✕，42px）压在工具栏（按钮，42px）之上，底部还留了一行状态文字。现在标题是工具栏里的第一项，状态文字改成浮动 toast（`position:absolute`、2.5 秒淡出、`pointer-events:none`），**不占任何高度**。结果：顶部**一行**、底部**零行**，省下的高度全给看图区。工具栏 `flex-wrap:nowrap` + 弹性搜索框（`flex:1 1 150px; min-width:92px`）保证不换行 —— 1920 逻辑宽下常显控件约 1304px，行内可用约 1661px，余量约 357px。
+- **Icons and the version number are gone from the top.** The emoji in front of every button label (`🗂 ⬇ 🔍 🗑 ⬇ ⬇` …) was eating real width and pushing the toolbar toward a second line, so the labels are now plain text (`多选` / `删除选中` / `下载` / `下载选中` / `下载确认` / `扫描` / `设置`). The version that used to sit next to the panel title moved to the **bottom of the settings panel** ("当前版本: v1.3.12"), where it still does its job — after a `git pull` + hard refresh you can tell whether the browser picked up the new build — without costing the main panel a row.<br>
+  **顶部的图标和版本号都去掉了。** 每个按钮前的 emoji（`🗂 ⬇ 🔍 🗑 ⬇ ⬇` …）实实在在吃宽度、把工具栏往第二行挤，现在标签一律纯文字（`多选` / `删除选中` / `下载` / `下载选中` / `下载确认` / `扫描` / `设置`）。原先跟在标题旁的版本号移到**设置面板底部**（「当前版本: v1.3.12」）—— `git pull` + 硬刷新后照样能确认浏览器有没有加载新版本，但不再占主面板的行。
+- **「⚙ 资产设置」 renamed to 「设置」 and moved to the far right.** It now sits just left of the ✕ (after the `更多 ▾` menu), i.e. the right edge of the row is: `更多 ▾` → `设置` → `✕`.<br>
+  **「⚙ 资产设置」改名为「设置」，挪到最右侧。** 现在就在 ✕ 左边（`更多 ▾` 之后），行的最右边依次是 `更多 ▾` → `设置` → `✕`。
+- **Single-item preview: the data and the buttons moved from the bottom to a right-hand column.** The preview dialog used to stack everything vertically — media on top, then file info, then the prompt box, then the button row — which left the image with very little height, especially the single-image preview (where the prompt box competed with it). It is now a horizontal split: media on the left (the `←` / `→` arrows and the `n / total` pager still float on top of it) and a **340px right column** holding the params block, the prompt textarea (elastic, so it absorbs leftover height) and the action buttons. Media height went from ≈707px to ≈943px at 94vh; `video{max-height:55vh}` was deleted because it capped the *left* column for no reason. The horizontal layout is scoped to `.pn.split`, used only by the two preview dialogs — settings / browse / audit / trash / cleanup keep the vertical `.pn` shape they were designed for.<br>
+  **单图预览：数据和按钮从底部挪到右侧一栏。** 预览弹窗原先一路竖排 —— 媒体在上、文件信息、提示词框、按钮行 —— 留给图的高度很少，单图预览尤其明显（提示词框在跟图抢高度）。现在是左右分栏：左边媒体（`←` / `→` 箭头与 `n / 总数` 翻页器仍浮在它上面），右边一栏 **340px** 放参数块、提示词输入框（弹性，吃掉剩余高度）和操作按钮。94vh 下媒体高度由约 707px 变成约 943px；顺带删掉 `video{max-height:55vh}`（它没道理地去限高左栏）。横向布局只作用于 `.pn.split`，仅两个预览弹窗使用 —— 设置/目录点选/体检/回收站/清理仍保持原来竖排的 `.pn`。
+- **Toolbar buttons split by frequency, and the 排序 label is gone.** `下载` / `扫描` stay inline (daily use); `体检` / `回收站` / `修复` / `清理旧产物` fold into a 「更多 ▾」 dropdown that closes on an outside click or `Esc` and disappears together with the backup library. The word 「排序」 in front of the sort dropdown is removed — the dropdown's own options are self-explanatory.<br>
+  **工具栏按钮按频率分层，「排序」二字去掉。** `下载` / `扫描` 留在外面（日常操作）；`体检` / `回收站` / `修复` / `清理旧产物` 收进「更多 ▾」下拉（点空白处或 `Esc` 关闭，备份库隐藏时整个一起消失）。排序下拉前的「排序」二字删掉 —— 下拉项本身已经说得清楚。
+
+### Notes · 说明
+
+- No backend, config or on-disk format change in this release; `assets_core.py` and every route are untouched, and old `config.json` files keep working as-is. Purely a layout release for `web/js/asset-manager.js`.<br>
+  本次没有改后端、配置或磁盘格式；`assets_core.py` 与所有路由一行没动，老 `config.json` 照常可用。纯粹是 `web/js/asset-manager.js` 的布局改动。
+
 ## [1.3.11] - 2026-11-25
 
 ### Fixed · 修复
