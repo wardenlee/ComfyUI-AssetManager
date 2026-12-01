@@ -3,13 +3,18 @@ const $el = window.comfyAPI.ui.$el;
 const ComfyButton = window.comfyAPI.button.ComfyButton;
 
 const STYLE = `
-/* v1.3.12(用户 2026-12-01): 宽 88vw / 高 94vh, 底部贴屏幕边(顶部留 6%), 像抽屉从底部升起 ——
-   原来的 94vw/92vh 居中会让上下都空着, 中间的内容区反而被顶栏和底栏吃光。 */
+/* v1.3.12(用户 2026-12-01): 底部贴屏幕边(顶部留 6%), 像抽屉从底部升起 ——
+   原来的 94vw/92vh 居中会让上下都空着, 中间的内容区反而被顶栏和底栏吃光。
+   v1.3.13(用户 2026-12-02): 88vw → 80vw, 上限 1800 → 1600。88vw 在 1920 逻辑宽下算出 8 列
+   (1690px), 用户"感觉宽了、挡多了"; 80vw=1536px 正好 7 列且每张卡片从 ~195px 变 ~205px。
+   列数算术: 可用宽 W = 面板宽 - 28(左右 padding) - 15(滚动条), 列数 = floor((W+12)/202);
+   7 列要求 W >= 1402 ⇒ 面板 >= 1445px ⇒ 屏宽 75.3%。下侧是悬崖(再窄就 6 列), 上侧被 1600
+   上限兜住(超过 83.3% 也不再变宽, 所以 8 列冒不出来)。80% 离下悬崖 4.7 个百分点(可用宽差 95px)。 */
 .asm-overlay { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.55); display:none; align-items:flex-end; justify-content:center; }
-.asm-panel { position:relative; width:88vw; height:94vh; max-width:1800px; background:var(--comfy-menu-bg, #202020); border:1px solid var(--border-color, #444); border-radius:10px 10px 0 0; display:flex; flex-direction:column; overflow:hidden; color:var(--fg-color, #eee); font-family:var(--font-family, sans-serif); }
+.asm-panel { position:relative; width:80vw; height:94vh; max-width:1600px; background:var(--comfy-menu-bg, #202020); border:1px solid var(--border-color, #444); border-radius:10px 10px 0 0; display:flex; flex-direction:column; overflow:hidden; color:var(--fg-color, #eee); font-family:var(--font-family, sans-serif); }
 .asm-x { background:none; border:none; color:var(--fg-color,#eee); font-size:20px; cursor:pointer; flex:0 0 auto; padding:0 2px; }
 /* v1.3.12: 标题行与按钮行合并成顶部 1 行(省 42px), nowrap + 搜索框弹性保证不换行;
-   1920 逻辑宽下常显控件约 1304px, 行内可用 1661px, 余量 357px。 */
+   1920 逻辑宽下常显控件约 1304px; v1.3.13 面板 80vw 后行内可用 1508px, 余量约 204px(仍不换行)。 */
 .asm-toolbar { display:flex; gap:8px; align-items:center; flex-wrap:nowrap; overflow:visible; padding:9px 14px; border-bottom:1px solid var(--border-color,#444); flex:0 0 auto; }
 .asm-toolbar h2 { font-size:14px; margin:0 8px 0 0; font-weight:600; white-space:nowrap; flex:0 0 auto; }
 .asm-toolbar .asm-btn, .asm-toolbar .asm-sort, .asm-toolbar .asm-lbl { flex:0 0 auto; white-space:nowrap; }

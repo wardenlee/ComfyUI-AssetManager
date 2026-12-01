@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 > 本文件记录 **ComfyUI-AssetManager** 的所有重要改动，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.13] - 2026-12-02
+
+### Changed · 变更
+
+- **The panel is narrower: `88vw` → `80vw` (cap `1800px` → `1600px`), which drops the grid from 8 columns to 7.** v1.3.12 gave the panel the whole screen, and on the user's 1920×1080 logical desktop that came out as 1690px wide — the grid's `repeat(auto-fill, minmax(190px, 1fr))` then packed **8** columns, so the panel covered more canvas than it was worth ("感觉宽了，挡多了"). At 80vw (1536px) the same grid resolves to **7** columns, and each card actually gets *bigger* (≈195px → ≈205px) because the leftover width is spread over fewer of them.<br>
+  **面板收窄：`88vw` → `80vw`（上限 `1800px` → `1600px`），网格从 8 列掉到 7 列。** v1.3.12 让面板把屏幕占满，在用户 1920×1080 逻辑桌面上就是 1690px 宽，网格的 `repeat(auto-fill, minmax(190px, 1fr))` 于是排成 **8** 列，挡住的画布比带来的收益还多（用户原话「感觉宽了，挡多了」）。80vw（1536px）下同一套网格正好排 **7** 列，而且每张卡片反而更大（≈195px → ≈205px）—— 因为余量分给了更少的卡片。
+- **Why 80% and not "however narrow":** the column count is a step function of width. With `W = panel − 28px padding − 15px scrollbar` and `columns = floor((W + 12) / 202)`, 7 columns need `W ≥ 1402px`, i.e. **panel ≥ 1445px = 75.3%** of the 1920px viewport — below that it drops to 6. The upper side needs no guarding any more: the `1600px` cap kicks in at 83.3%, so going wider than that buys no extra width and the 8th column can't reappear. 80% therefore sits 4.7 percentage points (95px of usable width) above the only remaining cliff.<br>
+  **为什么是 80% 而不是"越窄越好"：** 列数是宽度的阶梯函数。按 `W = 面板宽 − 28px 左右内边距 − 15px 滚动条`、`列数 = floor((W + 12) / 202)` 算，7 列要求 `W ≥ 1402px`，也就是面板 **≥ 1445px = 屏宽的 75.3%**，再窄就掉 6 列。上侧现在不需要再防：`1600px` 上限在 83.3% 就接管，比它更宽也不会多出宽度，第 8 列冒不回来。所以 80% 离唯一剩下的那道悬崖还有 4.7 个百分点（可用宽 95px）。
+- **The toolbar still fits on one row.** Narrowing the panel takes the row's usable width from ≈1661px to **≈1508px** while the always-visible controls need ≈1304px, so ≈204px of headroom is left (it was ≈357px). Nothing wraps; the elastic search box simply ends up ~150px narrower. Height is untouched at `94vh`.<br>
+  **工具栏仍然只占一行。** 收窄后面板这一行的可用宽度从约 1661px 变成 **约 1508px**，常显控件约 1304px，余量约 **204px**（原来 357px）—— 不会换行，只是弹性搜索框窄了约 150px。高度仍是 `94vh`，没动。
+
 ## [1.3.12] - 2026-12-01
 
 ### Changed · 变更
