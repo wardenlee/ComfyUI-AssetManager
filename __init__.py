@@ -20,7 +20,7 @@ WEB_DIRECTORY = "web"
 NODE_CLASS_MAPPINGS = {}
 NODE_DISPLAY_NAME_MAPPINGS = {}
 
-__version__ = "1.3.13"
+__version__ = "1.3.14"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _cfg = assets_core.load_config(BASE_DIR)
@@ -445,6 +445,10 @@ async def asset_set_config(request):
         updates["archive_existing"] = bool(updates["archive_existing"])
     if "show_archive" in updates:
         updates["show_archive"] = bool(updates["show_archive"])
+    # v1.3.14: 下载布局只接受三个字面量, 其它一律回落 tree(用户 2026-12-07 定为默认)
+    if "download_layout" in updates:
+        _dlv = str(updates.get("download_layout") or "").strip().lower()
+        updates["download_layout"] = _dlv if _dlv in ("flat", "tree", "per_asset") else "tree"
 
     global _arch, _state
     with _LOCK:

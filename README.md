@@ -63,8 +63,8 @@ An in-panel **asset manager** for ComfyUI that auto-archives every image/video/a
   **大图翻页** — 大图预览里按 `←` / `→`（或屏幕左右箭头）直接翻当前这批图，不用关掉再点下一张；循环切换、显示 `n / 总数`、`Esc` 关闭、相邻图预加载。预览面板现在与主面板同高、宽约 +30%，箭头在图片外、贴着面板边缘。
 - **Batch delete** — multi-select and delete from disk in one click (archive copy + original output file); single delete too.<br>
   **批量删除** — 多选勾选后一键从硬盘删除（归档副本 + output 原始文件），单个删除也可。
-- **Clean downloads** — the ⬇ Download button only saves the images/videos/audio themselves, flattened into one folder/ZIP (no `workflow.json` / `info.json` / `prompt.txt`, thumbnails are never downloaded, no per-asset folders). Two settings switch the metadata and the folder layout back on.<br>
-  **干净下载** — 点「⬇ 下载」默认只保存图片/视频/音频本体，全部平铺在一个文件夹/ZIP 里（不带 `workflow.json` / `info.json` / `prompt.txt`，缩略图始终不下载，不建每张图的文件夹）；设置里两个开关可把元数据和文件夹结构打开。
+- **Downloads keep your folder structure** — the `下载` button saves by default with the **same relative paths as your output directory** (`项目A/子目录/b.png` stays `项目A/子目录/b.png`, in the chosen folder *and* inside the ZIP), so the layout you built in the folder view survives the download. A 「下载布局」 setting offers three modes: **按输出目录结构** (default), **全部平铺** (everything into one folder, duplicates get `_1`), **每张图一个文件夹**. Metadata (`info.json` / `prompt.txt`) is still opt-in and thumbnails are never downloaded. The bottom of the folder-view left column keeps a one-line **last download** record (`上次下载：12 个文件 → ComfyUI_dl（12-07 15:42）`) that only changes when a new download finishes.<br>
+  **下载保留你的目录结构** —— 点 `下载` 默认按 **output 目录的相对路径**保存（`项目A/子目录/b.png` 到手还是 `项目A/子目录/b.png`，选中的本地目录里如此、ZIP 内部也如此），你在文件夹视图里建的层级不会在下载时丢掉。设置里「下载布局」三选一：**按输出目录结构**（默认）、**全部平铺**（全塞进一个文件夹，重名自动加 `_1`）、**每张图一个文件夹**。元数据（`info.json` / `prompt.txt`）仍需单独勾选，缩略图始终不下载。文件夹视图左栏底部常驻一行**上次下载**记录（`上次下载：12 个文件 → ComfyUI_dl（12-07 15:42）`），只有新的下载完成才会更新。
 - **Range select** — in multi-select mode hold `Shift` and click another card to select everything in between (works in grid and calendar-day lists; `Shift`-click also switches multi-select on).<br>
   **连选一段** — 多选模式下按住 `Shift` 再点另一张，两次点击之间的图全部选中（网格与日历当天列表都生效；未开多选时 `Shift`+点击会自动进入多选）。
 - **Live refresh** — the panel auto-syncs every 8 seconds; files manually copied into the output directory get archived, and manual deletions disappear automatically.<br>
@@ -150,7 +150,8 @@ A `config.json` is generated on your first settings save (template at [`config.e
 | `thumb_width` | Thumbnail width (px) / 缩略图宽度(px) |
 | `interval_sec` | Archive scan interval (seconds) / 归档扫描间隔(秒) |
 | `download_include_metadata` | Also download `workflow.json` / `info.json` / `prompt.txt` (default `false` = images/videos only; thumbnails are never downloaded) / 下载时是否附带 json/txt 元数据（默认 `false`＝只下图片/视频本体；缩略图始终不下载） |
-| `download_keep_folders` | Keep one folder per asset when downloading (default `false` = everything flattened, duplicates get `_1`) / 下载时是否每张图一个文件夹（默认 `false`＝全部平铺，重名自动加 `_1`） |
+| `download_layout` | Download layout: `tree` = keep the output folder structure (default), `flat` = everything into one folder, `per_asset` = one folder per asset / 下载布局：`tree`＝按输出目录结构（默认）、`flat`＝全部平铺、`per_asset`＝每张图一个文件夹 |
+| `download_keep_folders` | Legacy boolean, still written for compatibility（`true` ≙ `download_layout: "per_asset"`）；ignored when `download_layout` is set / 旧键，仅为兼容继续写（`true` 等同 `per_asset`）；有 `download_layout` 时以它为准 |
 | `ffprobe` / `ffmpeg` | ffmpeg tool paths (empty = auto-detect from PATH) / ffmpeg 工具路径（空 = 自动从 PATH 探测） |
 
 ## 📁 Directory structure · 归档目录结构

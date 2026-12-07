@@ -58,6 +58,9 @@ DEFAULT_CONFIG = {
     "archive_existing": False,  # 首次运行是否归档 output 里已有的历史产物(False=只归档安装后的新产物)
     "thumb_width": 480,
     "interval_sec": 10,
+    # v1.3.14: 下载布局 —— flat=全部平铺, tree=按 output 根目录下的相对路径分层(默认), per_asset=每张图一个文件夹
+    "download_layout": "tree",
+    "download_keep_folders": False,  # 旧键, 仅作兼容; 语义已并入 download_layout == "per_asset"
     "ffprobe": "",      # 空 = 自动探测(优先 PATH 里的 ffprobe)
     "ffmpeg": "",       # 空 = 自动探测(优先 PATH 里的 ffmpeg)
 }

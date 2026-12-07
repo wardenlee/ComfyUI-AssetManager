@@ -5,6 +5,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 > 本文件记录 **ComfyUI-AssetManager** 的所有重要改动，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.14] - 2026-12-07
+
+### Added · 新增
+
+- **Downloads keep the output folder structure by default.** Files used to be flattened into one directory — `项目A/子目录/b.png` arrived as `110358_ComfyUI_00016_b.png` in the root — which lost the layout you built in the folder view and made big batches unreadable. There is now a **「下载布局」** three-way setting: **按输出目录结构** (new default — recreates `项目A/子目录/b.png` under the save folder *and* inside the ZIP), **全部平铺** (the old behaviour, still there), **每张图一个文件夹** (the old checkbox). It replaces the 「下载保留每张图的文件夹」 checkbox, which was a boolean and could not express the new middle option.<br>
+  **下载默认保留输出目录结构。** 以前所有文件都被摊平到一个目录 —— `项目A/子目录/b.png` 到手变成根目录里的 `110358_ComfyUI_00016_b.png`，你在文件夹视图里建的层级全丢，批量下载时更是一堆看不出关系的名字。现在设置里多出 **「下载布局」** 三选一：**按输出目录结构**（新默认，保存目录里和 ZIP 内都还原 `项目A/子目录/b.png`）、**全部平铺**（旧行为，保留）、**每张图一个文件夹**（就是原来那个勾选框）。它取代了「下载保留每张图的文件夹」勾选框 —— 布尔值表达不了这个新的中间档。
+- **The last download is shown at the bottom of the left panel.** A fixed line under the folder tree reads `上次下载：12 个文件 → ComfyUI_dl（12-07 15:42）`. It is written **only when a download actually finishes** — switching folders, switching views or reopening the panel never touches it, and it survives a page reload (localStorage `am_last_dl`).<br>
+  **左栏底部显示上一次下载。** 文件夹树下方固定一行 `上次下载：12 个文件 → ComfyUI_dl（12-07 15:42）`。**只有真的完成一次下载才写** —— 切文件夹、切视图、重开面板都不动它，刷新页面也还在（存 localStorage `am_last_dl`）。
+
+### Changed · 变更
+
+- **The left column is now a flex column: scrollable tree on top, fixed download record at the bottom.** `.asm-fside` used to own `overflow:auto`, so anything appended scrolled away with the tree. The scroll container moved to an inner `.asm-fscroll` and the record sits below it, pinned. The scroll-position memory (`fSideScroll`) follows the scroll container, so restoring the tree position still works.<br>
+  **左栏改成上下两段：上面树可滚动，下面下载记录固定。** 原先 `.asm-fside` 自己就是滚动容器，往里加任何东西都会跟着树滚走。滚动容器下移到内层 `.asm-fscroll`，记录钉在它下面。滚动位置记忆（`fSideScroll`）跟着滚动容器走，所以"记住树滚到哪"照旧有效。
+
+### Notes · 说明
+
+- **Writing a nested structure into a chosen folder works now.** `saveBlobToLocal` only ever created **one** level (`getDirectoryHandle(subdir)`); a tree layout needs `项目A/子目录`, so it now walks the path segment by segment. If a level cannot be created it falls back to the save root rather than throwing — a file in the wrong folder beats a lost file.<br>
+  **向授权目录写多级结构现在才真正可行。** `saveBlobToLocal` 以前只会建**一级**目录（`getDirectoryHandle(subdir)`）；树形布局要的是 `项目A/子目录`，所以改成按段逐级创建。某一级建不出来就退回根目录而不是抛错 —— 文件放错位置总比丢了强。
+- **The absolute path cannot be shown, only the folder name.** Browsers deliberately hide the full path of a folder picked through the file-system picker; when nothing is picked the files go to the browser's default download folder. So the record shows the folder **name** plus the file count and time, nothing more.<br>
+  **绝对路径显示不了，只能显示目录名。** 浏览器刻意不把用户所选目录的完整路径暴露给网页；没选过目录时文件走浏览器默认下载目录。所以这行只给**目录名** + 文件数 + 时间，别的一概没有。
+- **Backup entries without `source_rel` fall back to flat naming.** Entries archived before the source path was recorded cannot be placed back into a folder tree, so they keep the old `条目名_文件名` name (and the download result says nothing is lost — only the folder hint is).<br>
+  **没有 `source_rel` 的老备份条目退回平铺命名。** 早期归档没记源路径的条目无法放回目录树，仍用旧的 `条目名_文件名`；文件不会少，只是缺了目录线索。
+
 ## [1.3.13] - 2026-12-02
 
 ### Changed · 变更

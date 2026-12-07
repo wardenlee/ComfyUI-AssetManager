@@ -122,7 +122,11 @@ const STYLE = `
 .asm-body.asm-noscroll { overflow:hidden; display:flex; flex-direction:column; }
 .asm-body.asm-noscroll > .asm-folder, .asm-body.asm-noscroll > .asm-cal { flex:1; min-height:0; }
 .asm-folder { display:flex; align-items:stretch; gap:14px; height:100%; min-height:0; }
-.asm-fside { flex:0 0 252px; width:252px; min-height:0; overflow:auto; box-sizing:border-box; padding-right:10px; border-right:1px solid var(--border-color,#3a3a3a); }
+.asm-fside { flex:0 0 252px; width:252px; min-height:0; box-sizing:border-box; display:flex; flex-direction:column; border-right:1px solid var(--border-color,#3a3a3a); }
+/* v1.3.14: 左栏拆成「可滚动的树区」+「底部固定的上次下载记录」—— 树滚走了记录也还在 */
+.asm-fscroll { flex:1 1 auto; min-height:0; overflow:auto; padding-right:10px; }
+.asm-dlfoot { flex:0 0 auto; padding-top:6px; border-top:1px solid var(--border-color,#3a3a3a); font-size:11px; color:var(--descrip-text,#888); line-height:1.5; word-break:break-all; }
+.asm-dlfoot b { color:var(--fg-color,#ddd); font-weight:600; }
 .asm-fbtns { display:flex; flex-wrap:wrap; gap:6px; }
 .asm-fbtns .asm-btn { padding:4px 8px; font-size:12px; }
 /* v1.2.3: 导航行常驻并预留固定高度 —— 否则在根目录隐藏它会让整棵树上下跳 */
@@ -381,6 +385,14 @@ app.registerExtension({
       "更多 ▾": "More ▾",
       "当前版本: ": "Version: ",
       "下载确认": "Confirm download",
+      // ---- v1.3.14: 下载布局三选一 + 左栏底部「上次下载」记录 ----
+      "下载布局": "Download layout",
+      "按输出目录结构": "Keep the output folder structure",
+      "全部平铺": "Flatten into one folder",
+      "每张图一个文件夹": "One folder per asset",
+      "上次下载：": "Last download: ",
+      "还没有下载记录": "No downloads yet",
+      "，按输出目录结构分层": ", following the output folder structure",
       "已备份": "Backed up",
       "未备份": "Not backed up",
       "备份失效": "Backup broken",
@@ -489,7 +501,7 @@ app.registerExtension({
     const PANEL_STATE_KEY = "am_panel_state";
     function savePanelState() {
       try {
-        const fSide = document.querySelector(".asm-fside");
+        const fSide = document.querySelector(".asm-fscroll");   // v1.3.14: 滚动容器下移到内层(底部要固定下载记录)
         const fMain = document.querySelector(".asm-fmain");
         const body = document.querySelector(".asm-body");
         localStorage.setItem(PANEL_STATE_KEY, JSON.stringify({
@@ -743,12 +755,43 @@ app.registerExtension({
     // v1.2.3: 分两行 —— 行1「文件夹」(新建/改名/删除/刷新), 行2「选中项」(多选/剪切/粘贴/下载)
     const fRowFolder = $el("div.asm-fbtns", {}, [fNewBtn, fRenBtn, fDelBtn, fRefreshBtn]);
     const fRowPick = $el("div.asm-fbtns", {}, [fMultiBtn, fCutBtn, fPasteBtn, fDlBtn]);
-    const fSide = $el("div.asm-fside", {}, [
+    const fDlFoot = $el("div.asm-dlfoot");
+    const fScroll = $el("div.asm-fscroll", {}, [
       fRowFolder,
       fRowPick,
       fCrumbs,
       fTreeEl,
     ]);
+    const fSide = $el("div.asm-fside", {}, [fScroll, fDlFoot]);
+    // ---------- v1.3.14(用户 2026-12-07): 左栏底部「上次下载」记录 ----------
+    // 只在真的发生一次下载后写入(setEntries 收尾处), 切文件夹/切视图/重开面板都不改它。
+    // 浏览器拿不到绝对路径: 授权目录时只有目录名, 否则只能说「浏览器下载目录」。
+    const LAST_DL_KEY = "am_last_dl";
+    function readLastDl() {
+      try {
+        const v = JSON.parse(localStorage.getItem(LAST_DL_KEY) || "null");
+        return (v && typeof v === "object") ? v : null;
+      } catch (e) { return null; }
+    }
+    function renderLastDl() {
+      const rec = readLastDl();
+      fDlFoot.textContent = "";
+      if (!rec || !rec.n) { fDlFoot.appendChild(bindText($el("span"), "还没有下载记录")); return; }
+      fDlFoot.appendChild(bindText($el("span"), "上次下载："));
+      fDlFoot.appendChild($el("b", { textContent: rec.n + t(" 个文件") }));
+      fDlFoot.appendChild($el("span", { textContent: " → " + (rec.dest || t("（浏览器下载目录）")) }));
+      if (rec.ts) fDlFoot.appendChild($el("span", { textContent: "（" + rec.ts + "）" }));
+    }
+    function rememberDownload(n, dest) {
+      const d = new Date(), p2 = (x) => String(x).padStart(2, "0");
+      const ts = (d.getMonth() + 1) + "-" + p2(d.getDate()) + " " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+      try {
+        localStorage.setItem(LAST_DL_KEY, JSON.stringify({ n: Number(n) || 0, dest: String(dest || ""), ts: ts }));
+      } catch (e) {}
+      renderLastDl();
+    }
+    renderLastDl();
+    relabelers.push(renderLastDl);   // 切语言时这条记录也跟着重画(数字与目录名不受影响)
     const fGrid = $el("div.asm-fgrid");
     const folderWrap = $el("div.asm-folder", { style: { display: "none" } }, [
       fSide,
@@ -2149,8 +2192,14 @@ app.registerExtension({
       fMode.value = c.download_mode === "zip" ? "zip" : "raw";
       const fMeta = $el("input", { type: "checkbox" });
       fMeta.checked = c.download_include_metadata === true;
-      const fKeepFolders = $el("input", { type: "checkbox" });
-      fKeepFolders.checked = c.download_keep_folders === true;
+      // v1.3.14(用户 2026-12-07): 「保留每张图的文件夹」勾选框升级成三选一下载布局, 默认「按输出目录结构」
+      const fLayout = $el("select");
+      [["tree", "按输出目录结构"], ["flat", "全部平铺"], ["per_asset", "每张图一个文件夹"]].forEach(([v, zh]) => {
+        const o = $el("option", { value: v });
+        bindText(o, zh);
+        fLayout.appendChild(o);
+      });
+      fLayout.value = dlLayoutFromConfig(c);
 
       const row = (zh, input, browse) => $el("div.row", {}, [
         bindText($el("label"), zh), input,
@@ -2173,7 +2222,10 @@ app.registerExtension({
             fMode,
           ]),
           $el("div.chk", {}, [fMeta, bindText($el("span"), "下载包含 json/txt 元数据")]),
-          $el("div.chk", {}, [fKeepFolders, bindText($el("span"), "下载保留每张图的文件夹")]),
+          $el("div.row", {}, [
+            bindText($el("label"), "下载布局"),
+            fLayout,
+          ]),
           $el("div.chk", {}, [fAuto, bindText($el("span"), "自动备份新产物")]),
           $el("div.chk", {}, [fAutoDl, bindText($el("span"), "自动下载新产物")]),
           $el("div.chk", {}, [fExisting, bindText($el("span"), "备份安装前已有的产物")]),
@@ -2184,7 +2236,7 @@ app.registerExtension({
         $el("div.btns", {}, [
           bindText($el("button.asm-btn.primary", { onclick: saveSettings }), "保存设置"),
         ]),
-        bindText($el("div", { style: { fontSize: "11px", color: "var(--descrip-text,#aaa)", marginTop: "10px" } }), "下载默认只保存图片/视频本体并全部平铺（缩略图始终不下载, 不建每张图的文件夹）; 需要元数据或文件夹时勾选上面的两个开关。改备份/下载目录后新产物进入新目录, 旧数据保留; 输出目录切换重启 ComfyUI 后仍生效; 自动备份/自动下载开关和扫描间隔即时生效。下载目录: 点「浏览…」可在系统对话框选择本地目录（授权后下载/自动下载直接写入该目录, 无需经过浏览器下载; 未授权时使用浏览器默认下载目录）。"),
+        bindText($el("div", { style: { fontSize: "11px", color: "var(--descrip-text,#aaa)", marginTop: "10px" } }), "下载默认只保存图片/视频本体，并按输出目录结构分层（缩略图始终不下载）；想全部平铺或每张图一个文件夹，改上面的「下载布局」。勾选「下载包含 json/txt 元数据」才会连带下载元数据。改备份/下载目录后新产物进入新目录, 旧数据保留; 输出目录切换重启 ComfyUI 后仍生效; 自动备份/自动下载开关和扫描间隔即时生效。下载目录: 点「浏览…」可在系统对话框选择本地目录（授权后下载/自动下载直接写入该目录, 无需经过浏览器下载; 未授权时使用浏览器默认下载目录）。"),
         // v1.3.12: 版本号从顶部挪到这里 —— 顶部保持干净, 排障时仍能一眼查出跑的是哪一版
         $el("div", { style: { fontSize: "11px", color: "var(--descrip-text,#999)", marginTop: "8px" } }, [
           bindText($el("span"), "当前版本: "),
@@ -2206,7 +2258,9 @@ app.registerExtension({
           show_archive: fShowArch.checked,
           download_mode: fMode.value,
           download_include_metadata: fMeta.checked,
-          download_keep_folders: fKeepFolders.checked,
+          download_layout: fLayout.value,
+          // 旧键继续跟着写: 老版本前端/外部脚本读它时语义还对得上
+          download_keep_folders: fLayout.value === "per_asset",
           thumb_width: Number(fThumb.value),
           interval_sec: Number(fInterval.value),
         };
@@ -2406,8 +2460,13 @@ app.registerExtension({
       if (dlDirHandle && dlDirHandle.getFileHandle) {
         try {
           let dir = dlDirHandle;
+          // v1.3.14: subdir 现在可能是多级相对路径("项目A/子目录") → 逐级创建, 不再只支持一级
           if (subdir && dlDirHandle.getDirectoryHandle) {
-            try { dir = await dlDirHandle.getDirectoryHandle(subdir, { create: true }); } catch (e) { dir = dlDirHandle; }
+            const segs = String(subdir).replace(/\\/g, "/").split("/").map((s) => s.trim()).filter(Boolean);
+            for (const seg of segs) {
+              try { dir = await dir.getDirectoryHandle(seg, { create: true }); }
+              catch (e) { dir = dlDirHandle; break; }   // 某级建不出来 → 退回根目录, 至少文件不丢
+            }
           }
           const fh = await dir.getFileHandle(fileName, { create: true });
           const w = await fh.createWritable();
@@ -2420,6 +2479,12 @@ app.registerExtension({
       return "browser";
     }
     function baseName(p) { const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")); return i >= 0 ? p.slice(i + 1) : p; }
+    // v1.3.14: 取相对路径的"目录部分"(统一成 / 分隔); 顶层文件返回空串
+    function dirOfRel(p) {
+      const s = String(p || "").replace(/\\/g, "/");
+      const i = s.lastIndexOf("/");
+      return i > 0 ? s.slice(0, i) : "";
+    }
     function safeName(n) { return String(n || "asset").replace(/[\\/:*?"<>|]/g, "_"); }
     async function fetchAssetBytes(relPath, tries) {
       tries = tries || 3;
@@ -2461,12 +2526,22 @@ app.registerExtension({
       const runThumb = String((run && run.thumb) || "").toLowerCase();
       return THUMB_NAME_RE.test(base) || (!!runThumb && base === runThumb);
     }
+    // v1.3.14(用户 2026-12-07): 下载布局的唯一判定入口。
+    //   flat      = 全部平铺(旧默认)
+    //   tree      = 按 output 根目录下的相对路径分层(新默认)
+    //   per_asset = 每张图一个文件夹(旧的 download_keep_folders 勾选态)
+    // 老配置里只有布尔 download_keep_folders 时按它映射, 升级后行为可预期。
+    function dlLayoutFromConfig(c) {
+      const v = String((c && c.download_layout) || "").toLowerCase();
+      if (v === "flat" || v === "tree" || v === "per_asset") return v;
+      return (c && c.download_keep_folders === true) ? "per_asset" : "tree";
+    }
     async function gatherEntries(list) {
       const cfg = (curConfig && curConfig.config) || {};
-      // 默认：只下图片/视频本体、全部平铺（不带 json/txt，缩略图永不下载，不建每张图的文件夹）。
-      // 两个开关分别对应「下载包含 json/txt 元数据」「下载保留每张图的文件夹」。
+      // 默认：只下图片/视频本体（不带 json/txt，缩略图永不下载）；
+      // 目录层级由 v1.3.14 的下载布局决定：tree(按输出目录结构) / flat(平铺) / per_asset(每条一个文件夹)。
       const includeMeta = cfg.download_include_metadata === true;
-      const keepFolders = cfg.download_keep_folders === true;
+      const layout = dlLayoutFromConfig(cfg);
       const entries = [];
       const used = new Set();
       const failed = [];
@@ -2480,10 +2555,23 @@ app.registerExtension({
       };
       for (const r of list) {
         const runBase = safeName(r.name);
-        const subdir = keepFolders ? runBase : "";
+        // per_asset 的文件夹名去掉扩展名(output 条目的 name 就是文件名, 否则会出现 "b.png/b.png")
+        const folderBase = runBase.replace(/\.\w+$/, "");
+        // v1.3.14: tree 模式下按"每个文件自己的相对路径"决定子目录与文件名。
+        // 备份条目用 source_rel(相对 output 根)；老条目没记这个字段时退回平铺命名，避免把文件丢进奇怪目录。
+        const srcRel = isOutRun(r) ? String(r.rel || "") : String(r.source_rel || "");
+        const treeOk = layout === "tree" && !!srcRel;
+        const subdir = layout === "per_asset" ? folderBase : (treeOk ? dirOfRel(srcRel) : "");
+        // 文件名：per_asset / tree 的主媒体都用原文件名；其余情况沿用「条目名_原文件名」防重名
+        const nameFor = (orig, isMedia) =>
+          (layout === "per_asset" || (layout === "tree" && treeOk && isMedia))
+            ? baseName(orig)
+            : runBase + "_" + baseName(orig);
         // v1.3.8: output 条目只有一个本体文件(没有备份副本里的 info/prompt), 直接取原文件
         if (isOutRun(r)) {
-          try { push(safeName(r.media), await fetchOutBytes(r.rel), subdir); }
+          // flat 模式保持旧行为(不加条目名前缀), 免得老用户换成平铺后文件名全变
+          const nm = layout === "flat" ? safeName(r.media) : nameFor(r.rel, true);
+          try { push(nm, await fetchOutBytes(r.rel), subdir); }
           catch (e) { failed.push(r.rel + "  （" + (e && e.message ? e.message : e) + "）"); }
           continue;
         }
@@ -2498,8 +2586,7 @@ app.registerExtension({
           if (!fn) continue;
           const rel = r.dir + "/" + fn;
           try {
-            const fileName = keepFolders ? baseName(fn) : runBase + "_" + baseName(fn);
-            push(fileName, await fetchAssetBytes(rel), subdir);
+            push(nameFor(fn, fn === r.media), await fetchAssetBytes(rel), subdir);
           } catch (e) {
             failed.push(rel + "  （" + (e && e.message ? e.message : e) + "）");
           }
@@ -2571,7 +2658,8 @@ app.registerExtension({
           if (h) { dlDirHandle = h; try { await idbSet("dir", h); } catch (e) {} }
         } catch (e) { /* 回退 ZIP */ }
       }
-      const keepFolders = !!(cfg && cfg.download_keep_folders === true);
+      // v1.3.14: 与网格/日历同一套布局口径
+      const layout = dlLayoutFromConfig(cfg);
       const entries = [];
       const used = new Set();
       statusMsg(t("正在下载 N 个文件").replace("N", String(rels.length)) + (LANG === "zh" ? "…" : "…"));
@@ -2581,7 +2669,8 @@ app.registerExtension({
           if (res.status === 404) { failed.push(it.rel + "  (404)"); continue; }
           if (!res.ok) throw new Error("HTTP " + res.status);
           const bytes = new Uint8Array(await res.arrayBuffer());
-          const subdir = keepFolders ? (it.subdir || "") : "";
+          const subdir = layout === "flat" ? ""
+            : (layout === "per_asset" ? (it.subdir || "") : dirOfRel(it.rel));
           let nm = safeName(it.name), dup = 1;
           const keyOf = (n) => (subdir ? subdir + "/" : "") + n;
           while (used.has(keyOf(nm))) { nm = safeName(it.name).replace(/(\.\w+)?$/, "_" + (dup++) + "$1"); }
@@ -2612,6 +2701,8 @@ app.registerExtension({
         const blob = await makeZip(entries);
         const zipName = "comfyui_assets_" + new Date().toISOString().slice(0, 10) + ".zip";
         const mode = await saveBlobToLocal(blob, zipName);
+        // v1.3.14: 记一笔「上次下载」—— 只有这里(以及下面的逐个保存分支)会更新左栏底部那行
+        rememberDownload(fileCount, (mode === "dir" && dlDirHandle && dlDirHandle.name) ? dlDirHandle.name : t("（浏览器下载目录）"));
         const warn = failed.length ? (LANG === "zh" ? ("（另有 " + failed.length + " 个失败，见包内 _download_errors.txt）") : (" (" + failed.length + " failed, see _download_errors.txt)")) : "";
         if (mode === "dir" && dlDirHandle && dlDirHandle.name) {
           statusMsg(LANG === "zh" ? ("✅ 已保存 " + fileCount + " 个文件到本地目录: " + dlDirHandle.name + warn) : ("✅ Saved " + fileCount + " files to local folder: " + dlDirHandle.name + warn));
@@ -2637,6 +2728,7 @@ app.registerExtension({
           : t("（浏览器下载目录）");
         const total = fileCount;
         const bad = entries.length - fileCount + saveFailed.length;
+        rememberDownload(ok, (lastMode === "dir" && dlDirHandle && dlDirHandle.name) ? dlDirHandle.name : t("（浏览器下载目录）"));
         if (bad === 0) {
           statusMsg(t("✅ 已保存 ") + ok + (LANG === "zh" ? " 个文件到" : " files to ") + dest);
         } else {
@@ -2650,11 +2742,14 @@ app.registerExtension({
       const zipMode = !!(curConfig && curConfig.config && curConfig.config.download_mode === "zip");
       const dlCfg = (curConfig && curConfig.config) || {};
       const includeMeta = dlCfg.download_include_metadata === true;
-      const keepFolders = dlCfg.download_keep_folders === true;
+      // v1.3.14: 三选一布局, 确认框里如实告诉用户会按哪种方式落盘
+      const lay = dlLayoutFromConfig(dlCfg);
       const what = includeMeta
         ? t("• 当前列表中的图片/视频 + json/txt 元数据")
         : t("• 当前列表中的图片/视频（不含 json/txt/缩略图）");
-      const layout = (keepFolders ? t("，每张图一个文件夹") : t("，全部平铺在同一目录")) + (zipMode ? t("，打包为单个 ZIP") : t("，逐个原样保存"));
+      const layout = (lay === "per_asset" ? t("，每张图一个文件夹")
+                       : lay === "flat" ? t("，全部平铺在同一目录")
+                       : t("，按输出目录结构分层")) + (zipMode ? t("，打包为单个 ZIP") : t("，逐个原样保存"));
       const m = $el("div.asm-modal");
       m.style.display = "flex";
       const pn = $el("div.pn", {}, [
@@ -3028,7 +3123,7 @@ app.registerExtension({
       // 恢复滚动位置(渲染后)
       if (ps) {
         try {
-          const fSide = document.querySelector(".asm-fside");
+          const fSide = document.querySelector(".asm-fscroll");   // v1.3.14: 同 savePanelState
           const fMain = document.querySelector(".asm-fmain");
           const bodyEl = document.querySelector(".asm-body");
           if (fSide && ps.fSideScroll) fSide.scrollTop = ps.fSideScroll;
