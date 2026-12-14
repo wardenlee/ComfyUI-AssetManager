@@ -5,6 +5,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 > 本文件记录 **ComfyUI-AssetManager** 的所有重要改动，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.15] - 2026-12-14
+
+### Added · 新增
+
+- **The grid loads thumbnails, not originals.** Until now every image card pointed straight at the full file (`/asset/output_file`), so a 7×4 screenful pulled dozens of MB and decoded well over a hundred megapixels — the real reason the panel "arrived quickly and then filled in slowly". `/asset/thumb` now also serves **images**: `ensure_image_thumb` downsizes to `thumb_width` (480px by default) as a JPEG into the cache directory, keyed by **path + size + mtime + width**, at most 3 generations at a time. The original is fetched only when you open a preview or download. Measured on a 1200×900 noisy PNG: **3.1 MB → 55 KB**.
+  **网格拉的是缩略图，不再是原图。** 以前每张图片卡都直接指向完整文件（`/asset/output_file`），一屏 7×4 就是几十 MB、上亿像素的解码 —— 这才是"面板先出来、图片慢慢刷"的真因。`/asset/thumb` 现在也管**图片**：`ensure_image_thumb` 按 `thumb_width`（默认 480px）压成 JPEG 落缓存目录，键是**路径 + 大小 + mtime + 宽度**，同一时刻最多生成 3 张。只有打开预览或下载时才取原图。实测 1200×900 的噪声 PNG：**3.1 MB → 55 KB**。
+- **Archive entries show their existing `thumb.jpg`.** Archiving has always written a 480px JPEG next to each entry, but the archive grid ignored it and loaded the original. The image branch now prefers `r.thumb` when it exists — zero new files, immediate win.
+  **归档条目直接用已有的 `thumb.jpg`。** 归档时一直都会在旁边写一张 480px JPEG，但归档网格没用它，还是拉原图。图片分支现在优先用 `r.thumb` —— 不新增任何文件，立刻见效。
+- **The archive index is cached by a content signature.** `_archive_index` re-read every `info.json` in the archive on **every folder click and every poll**, because `list_output` asks it "does this file have a backup?". It is now cached and rebuilt only when `archive_sig` (date-directory names + mtimes + run-directory names, no file reads) changes. In-place `info.json` rewrites don't move a directory mtime, so `_rewrite_archive_source` invalidates explicitly, and a 30-second maximum age covers anything that slips through.
+  **归档索引按内容指纹缓存。** `_archive_index` 以前在**每次点文件夹、每轮轮询**时把归档库里所有 `info.json` 重读一遍（因为 `list_output` 要问"这个文件有没有备份"）。现在有缓存，只有 `archive_sig`（日期目录名 + mtime + 运行目录名，不读文件内容）变了才重建。原地改 `info.json` 不动目录 mtime，所以 `_rewrite_archive_source` 显式失效；再加 30 秒最长有效期兜住漏网的情形。
+
+### Changed · 变更
+
+- **Polling: 8 s → 15 s, and none at all when nobody is looking.** The refresh timer used to fire no matter what, and each round re-pulled the whole list *and* the whole folder tree. `pollRefresh` now returns immediately when the panel is closed or the tab is hidden, and the interval is 15 s. Manual refresh is unaffected.
+  **轮询 8 秒 → 15 秒，没人看时干脆不轮询。** 以前定时器无论如何都会响，每一轮都要重拉整张表**和**整棵文件夹树。现在面板关着或标签在后台时 `pollRefresh` 直接返回，间隔改为 15 秒。手动刷新不受影响。
+- **The background scanner skips the walk when nothing changed.** `scan_all` runs every 10 s and walked the entire output tree each time, competing with the reads the UI needed. It now compares a cheap signature (output root + directories down to depth 2) first; unchanged → no walk at all. Every **30th** round forces a full scan (`force=True` on the manual 「扫描」 button too).
+  **后台扫描在"没变"时整棵跳过。** `scan_all` 每 10 秒跑一次，每次都走完整个 output 树，跟界面要用的读抢 IO。现在先比一个便宜的指纹（output 根 + 深度≤2 的目录）；没变就完全不走。每 **30** 轮强制全扫一次（手动「扫描」按钮也走 `force=True`）。
+
+### Notes · 说明
+
+- **Known boundary: changes deeper than level 2 wait for the periodic full scan.** A file added inside `a/b/c` does not change any directory that the shallow signature watches, so it is picked up by the forced full scan instead — within 30 rounds, i.e. ~5 minutes at the default `interval_sec = 10`. New files at depth 0–2 (the normal ComfyUI layout) are still detected on the very next round. Pushing the depth further costs more `scandir` per round, which is exactly what this change is trying to avoid.
+  **已知边界：深于第 2 层的改动要等定期全扫。** 在 `a/b/c` 里新增文件不会改动浅层指纹盯着的任何目录，所以它靠强制全扫兜 —— 30 轮之内，默认 `interval_sec = 10` 时约 5 分钟。深度 0–2（ComfyUI 的常规布局）仍是下一轮就发现。把深度再加只会让每轮更多 `scandir`，正是这次要避免的。
+- **`folder_tree` was deliberately left uncached.** On Windows `os.scandir` already returns sizes and timestamps with the directory listing, so the tree walk costs almost nothing extra; caching it would add staleness to the per-folder `opened` markers for no measurable gain. Its cost is handled by polling less often instead.
+  **`folder_tree` 故意没加缓存。** Windows 上 `os.scandir` 本身就带出大小和时间戳，树遍历的额外开销很小；给它加缓存只会让每个文件夹的 `opened` 标记变陈旧，收益却量不出来。它的开销改用"少轮询"来解决。
+- **First visit to each image pays the generation cost.** Roughly 30–60 ms for a 2K PNG, in a thread, at most 3 at a time. It lands in the cache directory (`<user>/asset_manager_thumbs`) and is not generated again unless the file changes. If Pillow is unavailable, generation fails cleanly and the frontend falls back to the original image once.
+  **每张图第一次要付生成成本。** 2K PNG 约 30–60 ms，在线程里跑，最多同时 3 张。生成物落在缓存目录（`<user>/asset_manager_thumbs`），文件不变就不再生成。没有 Pillow 时生成干净失败，前端回退原图（只回退一次）。
+- **Animated GIFs keep loading the original.** A thumbnail would freeze them to the first frame, so `.gif` bypasses the thumbnail path.
+  **动图 GIF 仍然拉原图。** 缩略图会把它冻成第一帧，所以 `.gif` 不走缩略图这条路。
+
 ## [1.3.14] - 2026-12-07
 
 ### Added · 新增

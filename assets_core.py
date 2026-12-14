@@ -473,12 +473,118 @@ def ensure_video_poster(media_path, cache_dir, cfg):
     return None
 
 
+# ---------------------------------------------------------------------------
+# v1.3.15: 图片缩略图 —— 网格卡片只拉 ~480px JPEG, 原图留给预览/下载
+#
+# 由来: v1.3.14 及以前, 网格里的图片卡是 src=原图(/asset/output_file)。一张 1024² PNG
+# 约 1.5MB、2K 约 4MB; 7 列 4 行一屏就是几十 MB、上亿像素的浏览器解码, 这是"界面到了
+# 但图片一张张慢慢刷"的主因。480px JPEG 约 40-60KB → 差 30-50 倍。
+#
+# 缓存命名与视频封面同一套路(路径+大小+mtime 做键, 文件一改自然换新文件), 但用独立
+# 版本号 + 带宽进键: 改 thumb_width 会换新文件, 不会继续喂旧宽度的图。
+# ---------------------------------------------------------------------------
+IMG_THUMB_CACHE_VER = "i1"
+_IMG_THUMB_SEM = threading.BoundedSemaphore(3)   # 一次滚屏别把 CPU 打满(GIL 只放行 C 层)
+
+
+def thumb_width_of(cfg):
+    """thumb_width 的有效区间(160-1280), 与视频封面/归档同一口径"""
+    try:
+        return max(160, min(1280, int((cfg or {}).get("thumb_width", 480))))
+    except Exception:
+        return 480
+
+
+def image_thumb_cache_file(media_path, cache_dir, width):
+    """缩略图缓存路径: 源文件 路径+大小+mtime+宽度 变化即换新键"""
+    p = Path(media_path)
+    try:
+        st = p.stat()
+        key = "%s|%d|%s|%s|%s" % (IMG_THUMB_CACHE_VER, int(width), p.resolve(),
+                                  st.st_size, st.st_mtime_ns)
+    except OSError:
+        return None
+    name = "t" + hashlib.sha1(key.encode("utf-8", "replace")).hexdigest() + ".jpg"
+    return Path(cache_dir) / name
+
+
+def ensure_image_thumb(media_path, cache_dir, cfg):
+    """v1.3.15: 按需生成图片缩略图, 返回 jpg 路径; 失败给 None。
+
+    失败(无 PIL / 坏图 / 0 字节 / 打不开)时前端会退回原图 —— 慢一点也不能白格,
+    这条兜底是硬约束, 所以这里一律吞异常返回 None, 不往外抛。
+    """
+    if not HAS_PIL:
+        return None
+    p = Path(media_path)
+    if p.suffix.lower() not in IMAGE_EXT:
+        return None
+    width = thumb_width_of(cfg)
+    dst = image_thumb_cache_file(p, cache_dir, width)
+    if dst is None:
+        return None
+    try:
+        if dst.is_file() and dst.stat().st_size > 0:
+            return dst
+    except OSError:
+        pass
+    with _IMG_THUMB_SEM:
+        try:
+            if dst.is_file() and dst.stat().st_size > 0:
+                return dst
+        except OSError:
+            pass
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            return None
+        tmp = dst.with_name("%s.%d.part.jpg" % (dst.stem, threading.get_ident()))
+        src = None
+        out = None
+        try:
+            src = Image.open(str(p))
+            try:
+                # JPEG 走 draft 只解 1/2、1/4、1/8 尺寸, 省掉大部分解码; PNG/WEBP 上是空操作
+                src.draft("RGB", (width, width))
+            except Exception:
+                pass
+            out = src.convert("RGB") if src.mode not in ("RGB", "L") else src
+            out.thumbnail((width, width))
+            out.save(str(tmp), "JPEG", quality=80, optimize=True, progressive=True)
+            if tmp.is_file() and tmp.stat().st_size > 0:
+                os.replace(str(tmp), str(dst))
+                return dst
+        except Exception:
+            pass
+        finally:
+            # 必须显式关: Windows 上句柄没放, 源文件就删不掉/改不了名
+            try:
+                if out is not None and out is not src:
+                    out.close()
+            except Exception:
+                pass
+            try:
+                if src is not None:
+                    src.close()
+            except Exception:
+                pass
+        try:
+            if tmp.exists():
+                tmp.unlink()
+        except OSError:
+            pass
+    return None
+
+
 def ensure_media_poster(media_path, cache_dir, cfg):
     """v1.3.10: 封面分派 —— 视频抽帧, 音频画波形; 两者共用同一套磁盘缓存命名。
+    v1.3.15: 图片也走这里, 出 480px JPEG 缩略图(网格卡片用, 不是海报)。
 
     返回值语义与 ensure_video_poster 一致: 成功给 jpg 路径, 失败 None(前端自会兜底)。
     """
     p = Path(media_path)
+    if p.suffix.lower() in IMAGE_EXT:
+        return ensure_image_thumb(p, cache_dir, cfg)
     if p.suffix.lower() not in AUDIO_EXT:
         return ensure_video_poster(p, cache_dir, cfg)
     dst = poster_cache_file(p, cache_dir)
@@ -688,7 +794,104 @@ def _source_run_map(archive_dir):
     return {k: (v[1], v[2]) for k, v in picked.items()}
 
 
+# ---------------------------------------------------------------------------
+# v1.3.15: 「目录没变就别扫」—— 后台每 interval_sec 一轮的整棵 walk 是"越用越卡"的第二个来源
+#
+# 新增产物必然改动它所在目录的 mtime, 所以只看 output 根 + 浅两层目录的 mtime 就够判断
+# "这一轮不可能有新东西"。没变就跳过整棵 walk(几百次 scandir → 几十次)。
+# 例外: 同名文件被原地覆盖不改父目录 mtime, 因此每 _SCAN_FULL_EVERY 轮强制全扫一次兜底;
+# 手动「扫描」按钮走 force=True, 永远是全扫。
+# ---------------------------------------------------------------------------
+_SCAN_STATE = {"sig": None, "rounds": 0}
+_SCAN_FULL_EVERY = 30
+_SCAN_SIG_MAX_DIRS = 600
+_SCAN_SIG_MAX_ENTRIES = 40000
+# 文件三元组(名字/大小/mtime)只有在"取它不要钱"的地方才算: Windows 的 scandir 本来就带出
+# 大小与时间; POSIX 上 DirEntry.stat() 是一次真系统调用, 几万个文件就白搭了 → 那里只比目录 mtime。
+_SCAN_FILE_SIG = (os.name == "nt")
+
+
+def _shallow_dir_sig(output_dir, skip_abs=(), max_dirs=_SCAN_SIG_MAX_DIRS,
+                     max_entries=_SCAN_SIG_MAX_ENTRIES):
+    """output 根 + 深度≤2 的目录指纹; 每项 = (相对路径, 目录 mtime_ns, ((文件名, 大小, mtime_ns), …))
+
+    两层含义:
+    - 目录 mtime    → 抓"新增/删除条目"(新产物落在哪一度都会先改父目录 mtime);
+    - 文件三元组    → 抓"同名文件被原地覆盖"(ComfyUI 后处理重写同一个视频是常态,
+                      只比目录 mtime 会漏, v1.3.15 实测就是这里先漏的)。
+    返回 None = 判不准(读盘失败 / 目录或文件数超量) → 调用方老实全扫, 不做乐观跳过。
+    """
+    root = Path(output_dir)
+    skip = set()
+    for p in (skip_abs or []):
+        if not p:
+            continue
+        try:
+            skip.add(os.path.normcase(os.path.abspath(str(p))))
+        except Exception:
+            pass
+    parts = []
+    queue = [(str(root), "", 0)]
+    i = 0
+    entries = 0
+    while i < len(queue):
+        cur, rel, depth = queue[i]
+        i += 1
+        try:
+            mt = os.stat(cur).st_mtime_ns
+        except OSError:
+            return None
+        if len(parts) > max_dirs:
+            return None
+        files_sig = ()
+        try:
+            with os.scandir(cur) as it:
+                names = []
+                for e in it:
+                    if e.name.startswith("."):
+                        continue
+                    try:
+                        is_dir = e.is_dir(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if is_dir:
+                        if depth < 2:
+                            if os.path.normcase(os.path.abspath(e.path)) not in skip:
+                                queue.append((e.path, (rel + "/" + e.name) if rel else e.name,
+                                              depth + 1))
+                        continue
+                    if not _SCAN_FILE_SIG:
+                        continue
+                    try:
+                        st = e.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    names.append((e.name, st.st_size, st.st_mtime_ns))
+                    entries += 1
+                if entries > max_entries:
+                    return None
+                names.sort()
+                files_sig = tuple(names)
+        except OSError:
+            return None
+        parts.append((rel, mt, files_sig))
+    return tuple(parts)
+
+
 def scan_all(output_dir, archive_dir, state, cfg):
+    """扫描 output 并把新产物归档; 返回本轮新增条目数。
+
+    v1.3.1 §2.5 A12: **这个签名冻结了, 不要加参数** —— 需要强制全扫请用 scan_all_force。
+    """
+    return _scan_all_impl(output_dir, archive_dir, state, cfg, force=False)
+
+
+def scan_all_force(output_dir, archive_dir, state, cfg):
+    """v1.3.15: 强制全扫(手动「扫描」按钮)。单开函数是为了不改上面那个冻结签名。"""
+    return _scan_all_impl(output_dir, archive_dir, state, cfg, force=True)
+
+
+def _scan_all_impl(output_dir, archive_dir, state, cfg, force=False):
     out = Path(output_dir)
     if not out.is_dir():
         return 0
@@ -703,6 +906,18 @@ def scan_all(output_dir, archive_dir, state, cfg):
                 return 0
     except Exception:
         pass
+    # v1.3.15: 没变就跳过(见文件上部说明)。注意这段在调用方的 _LOCK 里跑, 所以它必须足够短。
+    if not force:
+        try:
+            sig = _shallow_dir_sig(output_dir,
+                                    [archive_dir, (cfg or {}).get("backup_dir")])
+        except Exception:
+            sig = None
+        _SCAN_STATE["rounds"] += 1
+        if (sig is not None and sig == _SCAN_STATE["sig"]
+                and (_SCAN_STATE["rounds"] % _SCAN_FULL_EVERY) != 0):
+            return 0
+        _SCAN_STATE["sig"] = sig
     new_runs = []
     state_changed = False
     archive_existing = bool(cfg.get("archive_existing", False))
@@ -1457,7 +1672,8 @@ def status_summary(archive_dir, output_dir, state, cfg, skip_source_prefixes=Non
     out = Path(output_dir) if output_dir else None
     if out is not None and not out.is_dir():
         out = None
-    n_new = scan_all(output_dir, archive_dir, state, cfg) if output_dir else 0
+    # v1.3.15: 手动「扫描」= 用户要看真状态 → 强制全扫, 不吃"没变就跳过"的快捷路径
+    n_new = scan_all_force(output_dir, archive_dir, state, cfg) if output_dir else 0
     # v1.3.1 修正: scan_all 签名冻结(§2.5 A12), 残留计数独立轻量统计(一次 os.walk, 同判据)
     skipped = 0
     if out is not None:
@@ -1937,8 +2153,62 @@ def _valid_rename_name(name):
     return True
 
 
-def _archive_index(archive_dir):
-    """source_rel -> {dir, thumb, media}; 同一来源取最新归档条目"""
+_ARCH_SIG_MAX_DIRS = 4000
+_ARCH_CACHE_MAX_AGE = 30.0      # 兜底: 就算哪天漏了失效调用, 最多 30 秒自愈
+_arch_cache_lock = threading.Lock()
+_arch_index_cache = {}          # abs archive dir -> (sig, ts, index dict)
+
+
+def archive_sig(archive_dir):
+    """归档库的"内容指纹" —— 只看目录结构, 不读任何 info.json。
+
+    新增条目(新 run 目录)会改它所属日期目录的 mtime, 改名/删除同理, 所以指纹变了
+    就必须重算索引。拿不到指纹(读盘失败/条目超量)时返回 None, 调用方老实重扫 ——
+    这里宁可慢一次, 也不能给错表。
+
+    代价: 每个日期目录一次 scandir(+ Windows 上 scandir 自带 mtime, 不加系统调用),
+    相比"逐条读上千个 info.json"低两个数量级。
+    """
+    root = Path(archive_dir)
+    if not root.is_dir():
+        return None
+    parts = []
+    seen = 0
+    try:
+        with os.scandir(str(root)) as root_it:
+            for d in root_it:
+                try:
+                    if not d.is_dir(follow_symlinks=False) or d.name == TRASH_DIR_NAME:
+                        continue
+                except OSError:
+                    continue
+                names = []
+                try:
+                    with os.scandir(d.path) as sub:
+                        for e in sub:
+                            try:
+                                if e.is_dir(follow_symlinks=False):
+                                    names.append(e.name)
+                            except OSError:
+                                continue
+                except OSError:
+                    return None
+                names.sort()
+                try:
+                    mt = d.stat(follow_symlinks=False).st_mtime_ns
+                except OSError:
+                    return None
+                parts.append((d.name, mt, tuple(names)))
+                seen += len(names)
+                if seen > _ARCH_SIG_MAX_DIRS:
+                    return None
+    except OSError:
+        return None
+    return tuple(parts)
+
+
+def _build_archive_index(archive_dir):
+    """source_rel -> {dir, thumb, media}; 同一来源取最新归档条目(实体, 不做缓存)"""
     index = {}
     try:
         runs = list_runs(archive_dir)
@@ -1953,6 +2223,38 @@ def _archive_index(archive_dir):
                 "media": r.get("media") or "",
             }
     return index
+
+
+def _archive_index(archive_dir):
+    """v1.3.15: 带签名缓存 —— 每点一次文件夹/每轮轮询都会走到这里, 而它是唯一"读全库"的重活。
+
+    返回的 dict 是缓存里的同一个对象: **调用方只许读, 不许改**。
+    """
+    if not archive_dir:
+        return {}
+    try:
+        key = os.path.abspath(str(archive_dir))
+    except Exception:
+        return _build_archive_index(archive_dir)
+    sig = archive_sig(key)
+    if sig is not None:
+        with _arch_cache_lock:
+            hit = _arch_index_cache.get(key)
+        if (hit is not None and hit[0] == sig
+                and (time.time() - hit[1]) <= _ARCH_CACHE_MAX_AGE):
+            return hit[2]
+    index = _build_archive_index(key)
+    if sig is not None:
+        with _arch_cache_lock:
+            _arch_index_cache[key] = (sig, time.time(), index)
+    return index
+
+
+def invalidate_archive_cache():
+    """v1.3.15: 原地改写 info.json(source_rel 迁移/回收站还原)不改目录 mtime, 签名看不出来,
+    所以这类操作必须显式清一次缓存, 否则列表最多到下次归档才纠正。"""
+    with _arch_cache_lock:
+        _arch_index_cache.clear()
 
 
 def _rewrite_archive_source(archive_dir, old_rel, new_rel, moved_at):
@@ -1976,6 +2278,9 @@ def _rewrite_archive_source(archive_dir, old_rel, new_rel, moved_at):
         tmp.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, fp)
         n += 1
+    # v1.3.15: 原地改 info.json 不改父目录 mtime, 签名看不出来 → 显式清缓存
+    if n:
+        invalidate_archive_cache()
     return n
 
 

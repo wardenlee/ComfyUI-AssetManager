@@ -54,8 +54,8 @@ An in-panel **asset manager** for ComfyUI that auto-archives every image/video/a
   **一个视频一条归档** —— 节点先写视频、后处理重写同一文件时，库里只保留最新可播放版本；被替代的同源条目自动移入回收站（可恢复）。
 - **Images and videos only — everywhere** — non-media files (`.json` / `.txt` / `.py` / `.exe` …) never take a slot in any list or folder download; they stay on disk, but the panel is purely your generated images and videos.<br>
   **处处只列图片与视频** —— 非媒体文件（`.json` / `.txt` / `.py` / `.exe` …）不再占位，任何列表与整文件夹下载里都不出现；文件本体留在盘上，面板只呈现你生成的图与视频。
-- **Instant previews** — opening a preview never shows a blank frame: the cached thumbnail appears instantly and the full image/video swaps in seamlessly. Neighbouring videos are warmed with a 64 KB range request, the next few images are prefetched, and the 8-second refresh updates data without rebuilding the grid (scroll and selection stay put).<br>
-  **预览秒开** —— 打开预览不再白屏：已缓存的缩略图立刻显示，原图/视频就绪后无缝替换；相邻视频用 64KB 范围请求预热，后续几张图片后台预取；8 秒自动刷新只换数据、不重建网格（滚动与选中都保持）。
+- **Instant previews** — the grid never pulls originals: image cards load a ~480px JPEG thumbnail (generated once, cached on disk, keyed by path + size + mtime + width) and the full file is fetched only when you open a preview or download it — 3.1 MB → 55 KB per card in the measurements. Opening a preview never shows a blank frame: the thumbnail appears instantly and the full image/video swaps in seamlessly. Neighbouring videos are warmed with a 64 KB range request, the next few images are prefetched, and the 15-second refresh updates data without rebuilding the grid (scroll and selection stay put) — and it stops entirely while the panel is closed or the tab is in the background.<br>
+  **预览秒开** —— 网格永远不拉原图：图片卡只加载约 480px 的 JPEG 缩略图（生成一次即落盘缓存，键是路径 + 大小 + mtime + 宽度），完整文件只在你打开预览或点下载时才取 —— 实测单卡 3.1 MB → 55 KB。打开预览不再白屏：缩略图立刻显示，原图/视频就绪后无缝替换；相邻视频用 64KB 范围请求预热，后续几张图片后台预取；15 秒自动刷新只换数据、不重建网格（滚动与选中都保持），而且面板关着或标签在后台时完全不轮询。
 - **视频有封面，还能悬停试播** —— 每个视频卡片显示真实首帧（服务端按需抽帧并落盘缓存，存量视频滚动到就补，无需重新归档；服务端没有 ffmpeg 时浏览器截帧兜底）；悬停 450ms 原地静音循环播放，移开即停。不用再逐个点开、靠记序号找视频。
 - **Preview & reproduce** — view full-size images / play videos, copy prompt, download the file itself (the original output file in the folder view, the archived media copy in the grid/calendar views).<br>
   **预览与复现** — 点开看大图/播视频、复制提示词、下载文件本体（文件夹视图里是 output 的原始文件，网格/日历里是归档库中的媒体副本）。
@@ -147,7 +147,7 @@ A `config.json` is generated on your first settings save (template at [`config.e
 | `auto_archive` | Auto-archive new assets (true/false) / 是否自动归档新产物（true/false） |
 | `archive_existing` | On first run, also archive assets already in the output directory (false = only new assets after install) / 首次运行时是否也归档 output 里已有的历史产物（false = 只归档安装后的新产物） |
 | `show_archive` | Master switch for the backup library's visibility (false = backup library hidden and read-only, grid/calendar read the output directory; true = full backup library). Collection is never affected / 备份库可见性总开关（false = 备份库不可见不可操作、网格/日历读输出目录；true = 完整备份库）。采集链路永远不受它影响 |
-| `thumb_width` | Thumbnail width (px) / 缩略图宽度(px) |
+| `thumb_width` | Thumbnail width (px) — video posters, archive thumbs and the grid's image thumbnails all use it; changing it re-generates into new cache files, the old ones are left alone / 缩略图宽度(px) —— 视频封面、归档缩略图和网格里的图片缩略图都用它；改动后会生成新的缓存文件，旧的原地不动 |
 | `interval_sec` | Archive scan interval (seconds) / 归档扫描间隔(秒) |
 | `download_include_metadata` | Also download `workflow.json` / `info.json` / `prompt.txt` (default `false` = images/videos only; thumbnails are never downloaded) / 下载时是否附带 json/txt 元数据（默认 `false`＝只下图片/视频本体；缩略图始终不下载） |
 | `download_layout` | Download layout: `tree` = keep the output folder structure (default), `flat` = everything into one folder, `per_asset` = one folder per asset / 下载布局：`tree`＝按输出目录结构（默认）、`flat`＝全部平铺、`per_asset`＝每张图一个文件夹 |

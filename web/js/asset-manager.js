@@ -569,6 +569,30 @@ app.registerExtension({
     // 后端生成不出来时, 前端用 <video> + canvas 兜底截帧, 保证卡片一定有画面。
     function posterUrlArch(dir, media) { return "./asset/thumb?src=arch&p=" + encodeURIComponent(dir + "/" + media); }
     function posterUrlOut(rel) { return "./asset/thumb?src=out&p=" + encodeURIComponent(rel); }
+
+    // ---------- v1.3.15: 图片缩略图取流 ----------
+    // 后端 ensure_image_thumb 出 ~480px JPEG(按 路径+大小+mtime 落盘缓存)。网格/列表只拉它,
+    // 原图(/asset/file、/asset/output_file)只在点开预览、下载时才取。
+    // 由来: 之前图片卡 src=原图, 一张 1024² PNG 1.5MB 左右, 一屏 7 列 4 行就是几十 MB。
+    // v= 用文件 mtime: 同名文件被覆盖时 URL 变化, 浏览器缓存不会继续喂旧图。
+    function imgThumbUrlOut(rel, ver) {
+      return "./asset/thumb?src=out&p=" + encodeURIComponent(rel) +
+        (ver ? "&v=" + encodeURIComponent(ver) : "");
+    }
+    function imgThumbUrlArch(dir, media) { return "./asset/thumb?src=arch&p=" + encodeURIComponent(dir + "/" + media); }
+    // 缩略图失败(PIL 缺失 / 坏图 / 0 字节)只回退一次到原图 —— 慢一点也不能白格
+    function imgWithThumb(thumbUrl, fullUrl) {
+      const im = $el("img", { loading: "lazy", decoding: "async" });
+      im.src = thumbUrl || fullUrl;
+      if (thumbUrl && thumbUrl !== fullUrl) {
+        im.onerror = () => {
+          if (im.dataset.thumbFb) return;
+          im.dataset.thumbFb = "1";
+          im.src = fullUrl;
+        };
+      }
+      return im;
+    }
     const posterCache = {};
     function capturePoster(url) {
       if (posterCache[url] !== undefined) return Promise.resolve(posterCache[url]);
@@ -948,11 +972,17 @@ app.registerExtension({
       const isAud = isAudioRender(r);
       // v1.3.6: 视频一律用"封面帧"当卡片图(poster); v1.3.8 起 output 条目走 src=out 的封面接口
       // v1.3.10: 音频用波形图当卡片图
+      // v1.3.15: 图片改用缩略图 —— 归档条目直接用它自己的 thumb.jpg(归档时就生成了),
+      //          其余现生成; .gif 保持原图(缩略图会把动图冻成首帧)
       const thumbEl = isAud
         ? audioCover(runPoster(r), "♪")
         : (isVid
           ? imgWithPoster(runPoster(r), full)
-          : $el("img", { src: full, loading: "lazy" }));
+          : imgWithThumb(
+            isGifName(r.media) ? ""
+              : (isOutRun(r) ? imgThumbUrlOut(r.rel, r.mtime || r.time)
+                : (r.thumb ? mediaUrl(r.dir, r.thumb) : imgThumbUrlArch(r.dir, r.media))),
+            full));
       card.appendChild($el("div.m", {}, [
         thumbEl,
         isVid ? $el("div.play", { textContent: "▶" }) : null,
@@ -1215,7 +1245,14 @@ app.registerExtension({
       } else if (isVid) {
         // v1.3.6: 视频卡片显示真实首帧(归档 thumb 优先, 否则按需生成), 不再是黑块
         thumbEl = imgWithPoster((f.run_dir && f.thumb) ? mediaUrl(f.run_dir, f.thumb) : posterUrlOut(f.rel), full);
-      } else thumbEl = $el("img", { src: full, loading: "lazy" });
+      } else {
+        // v1.3.15: 图片卡只拉缩略图 —— 已备份的条目直接用归档时生成好的 thumb.jpg,
+        // 其余让后端现生成; .gif 保持原图(动图不能被冻成首帧)
+        thumbEl = imgWithThumb(
+          isGifRel(f.name) ? ""
+            : ((f.run_dir && f.thumb) ? mediaUrl(f.run_dir, f.thumb) : imgThumbUrlOut(f.rel, f.mtime)),
+          full);
+      }
       card.appendChild($el("div.m", {}, [
         thumbEl,
         isVid ? $el("div.play", { textContent: "▶" }) : null,
@@ -1683,6 +1720,8 @@ app.registerExtension({
       if (thumbSrc) {
         const th = $el("img.asm-pvshot");
         th.src = thumbSrc;
+        // v1.3.15: 缩略图可能 404(PIL 缺失/坏图), 别让它留个破图标在背后
+        th.onerror = () => { try { th.remove(); } catch (e) {} };
         th.style.cssText = "position:absolute;inset:0;width:100%;height:100%;" +
           "object-fit:contain;filter:blur(6px) brightness(.9);transform:scale(1.04)";
         box.appendChild(th);
@@ -1783,7 +1822,8 @@ app.registerExtension({
         // v1.3.6: 视频没有归档缩略图时用按需封面帧占位, 不再白屏/黑屏
         // v1.3.10: 音频同理 —— 波形图当占位/背景图
         const thumbSrc = cur.thumb ? mediaUrl(cur.dir, cur.thumb)
-          : ((isVideoRender(cur) || isAud) ? posterUrlArch(cur.dir, cur.media) : "");
+          : ((isVideoRender(cur) || isAud) ? posterUrlArch(cur.dir, cur.media)
+            : (isGifName(cur.media) ? "" : imgThumbUrlArch(cur.dir, cur.media)));
         if (isAud) mediaBox.appendChild(audioPreviewBox(thumbSrc, media));
         else mediaBox.appendChild(placeholderBox(thumbSrc, media, media.tagName === "VIDEO"));
         // v1.2.6: 视频放不出来(编码/容器不支持)时给明确提示, 不再黑屏
@@ -1906,7 +1946,8 @@ app.registerExtension({
         // v1.3.6: 视频没有归档缩略图时用按需封面帧占位
         // v1.3.10: 音频用波形图占位
         const thumbSrc = (cur.run_dir && cur.thumb) ? mediaUrl(cur.run_dir, cur.thumb)
-          : ((isVideoRenderF(cur) || isAud) ? posterUrlOut(cur.rel) : "");
+          : ((isVideoRenderF(cur) || isAud) ? posterUrlOut(cur.rel)
+            : (isGifRel(cur.name) ? "" : imgThumbUrlOut(cur.rel, cur.mtime)));
         if (isAud) mediaBox.appendChild(audioPreviewBox(thumbSrc, media));
         else mediaBox.appendChild(placeholderBox(thumbSrc, media, media.tagName === "VIDEO"));
         // v1.2.6: 视频放不出来(编码/容器不支持)时给明确提示, 不再黑屏
@@ -3133,7 +3174,9 @@ app.registerExtension({
       }
       statusMsg(t("共 ") + runs.length + t(" 条资产"));
       if (pollTimer) clearInterval(pollTimer);
-      pollTimer = setInterval(pollRefresh, 8000);
+      // v1.3.15: 8s → 15s。归档库大的时候, 这轮轮询本身就是一次全库重扫;
+      // 15 秒足够"新产物自动冒出来", 却把后台读盘砍掉将近一半。手动刷新不受影响。
+      pollTimer = setInterval(pollRefresh, 15000);
     }
     function closePanel() {
       closePreview();
@@ -3149,6 +3192,9 @@ app.registerExtension({
       }
     }
     async function pollRefresh() {
+      // v1.3.15: 面板关着 / 标签在后台就不轮询 —— 之前无论如何都是 8 秒一轮的
+      // 「拉全表 + 拉整棵文件夹树」, 人不在看的时候纯在空转读盘, 抢的是自己要用的 IO。
+      if (overlay.style.display !== "flex" || document.hidden) return;
       checkLang();
       try {
         // v1.3.8: 轮询也跟着数据源走 —— 不勾选时盯 output 目录, 不碰归档库

@@ -20,7 +20,7 @@ WEB_DIRECTORY = "web"
 NODE_CLASS_MAPPINGS = {}
 NODE_DISPLAY_NAME_MAPPINGS = {}
 
-__version__ = "1.3.14"
+__version__ = "1.3.15"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _cfg = assets_core.load_config(BASE_DIR)
@@ -319,9 +319,11 @@ async def asset_output_file(request):
 async def asset_thumb(request):
     """v1.3.6: 视频封面帧 —— 任何视频(归档/未归档)都能出图, 结果落盘缓存
     v1.3.10: 音频同样走这里, 封面换成波形图(showwavespic)。
+    v1.3.15: 图片也走这里 —— 480px JPEG 缩略图(见 ensure_image_thumb);
+             网格卡片只拉它, 原图留给预览/下载。
 
-    src=arch 走归档目录, src=out 走当前输出目录; 只接受视频/音频扩展名。
-    生成失败返回 404, 前端再用 <video>+canvas 兜底(音频则退回 ♪ 图标)。
+    src=arch 走归档目录, src=out 走当前输出目录; 接受图片/视频/音频扩展名。
+    生成失败返回 404, 前端退回原图(视频再用 <video>+canvas 兜底, 音频退回 ♪ 图标)。
     """
     src = (request.rel_url.query.get("src") or "out").lower()
     rel = request.rel_url.query.get("p", "")
@@ -331,7 +333,7 @@ async def asset_thumb(request):
         p = assets_core.safe_media_path(_arch, rel)
     else:
         p = assets_core.safe_output_path(_current_output_dir(), rel)
-    if not p or p.suffix.lower() not in (assets_core.VIDEO_EXT | assets_core.AUDIO_EXT):
+    if not p or p.suffix.lower() not in (assets_core.IMAGE_EXT | assets_core.VIDEO_EXT | assets_core.AUDIO_EXT):
         return web.Response(status=404, text="not found")
 
     def _go():
