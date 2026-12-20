@@ -37,6 +37,7 @@ const STYLE = `
 .asm-card img { width:100%; height:100%; object-fit:cover; display:block; }
 .asm-card .play { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:42px; height:42px; border-radius:50%; background:rgba(0,0,0,.6); border:2px solid rgba(255,255,255,.7); color:#fff; display:flex; align-items:center; justify-content:center; font-size:16px; pointer-events:none; }
 .asm-card .m video.asm-hover { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; z-index:1; }
+.asm-card .m video.asm-thumbvid { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; background:#000; }
 .asm-card .badge, .asm-card .play, .asm-card .selmark { z-index:2; }
 .asm-card .badge { position:absolute; top:6px; left:6px; background:rgba(0,0,0,.65); color:#fff; font-size:10px; padding:1px 7px; border-radius:10px; }
 .asm-card .badge.warn { top:6px; left:6px; margin-top:18px; background:rgba(150,110,0,.85); color:#ffe9a8; }
@@ -593,6 +594,65 @@ app.registerExtension({
       }
       return im;
     }
+
+    // v1.3.16: 眼到加载 + 分批渲染(参考 wardenlee/ComfyUI-Load-Image-Media-Browser)
+    // 图片卡靠 <img loading="lazy"> 的浏览器原生眼到加载; 视频卡用 IntersectionObserver
+    // 在进入视口前 400px 才赋 src —— 视频最重, 不能一上来几十个一起下。
+    const RENDER_BATCH = 60;
+    let lazyMediaObserver = null;
+    function lazyObserver() {
+      if (lazyMediaObserver) return lazyMediaObserver;
+      if (typeof IntersectionObserver === "undefined") return null;
+      lazyMediaObserver = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          const el = e.target;
+          const src = el.dataset.src;
+          if (src) { el.src = src; delete el.dataset.src; }
+          if (el.dataset.play === "1") {
+            delete el.dataset.play;
+            try { el.play().catch(() => {}); } catch (err) {}
+          }
+          lazyMediaObserver.unobserve(el);
+        }
+      }, { root: null, rootMargin: "400px 0px" });
+      return lazyMediaObserver;
+    }
+    // 先画第一批, 再按帧追加 —— 200 张也不会一次性建几百节点把主线程占满
+    function appendInBatches(container, items, addOne) {
+      let i = 0;
+      (function step() {
+        const frag = document.createDocumentFragment();
+        const end = Math.min(i + RENDER_BATCH, items.length);
+        for (; i < end; i++) addOne(items[i], frag);
+        container.appendChild(frag);
+        if (i < items.length) requestAnimationFrame(step);
+      })();
+    }
+    // v1.3.16: 视频卡直接 <video> 流式显示首帧 —— 浏览器边下边显, 服务端零等 ffmpeg。
+    // 归档已有 thumb 时用它当 poster(归档时生成好的, 不额外请求); output 视频不抽帧。
+    // 流式失败(codec 不支持 / moov 在尾)才回退老路径 imgWithPoster + canvas 截帧。
+    function videoCardEl(fullUrl, posterUrl) {
+      const v = $el("video.asm-thumbvid", { muted: true, loop: true, playsInline: true, preload: "metadata" });
+      v.muted = true; v.loop = true; v.playsInline = true;
+      if (posterUrl) v.setAttribute("poster", posterUrl);
+      v.addEventListener("error", () => {
+        if (v.dataset.fb) return;
+        v.dataset.fb = "1";
+        const fb = imgWithPoster(posterUrl || "", fullUrl);
+        if (v.parentNode) v.parentNode.replaceChild(fb, v);
+      }, { once: true });
+      const io = lazyObserver();
+      if (io) {
+        v.dataset.src = fullUrl;
+        v.dataset.play = "1";
+        io.observe(v);
+      } else {
+        v.src = fullUrl;
+        try { v.play().catch(() => {}); } catch (e) {}
+      }
+      return v;
+    }
     const posterCache = {};
     function capturePoster(url) {
       if (posterCache[url] !== undefined) return Promise.resolve(posterCache[url]);
@@ -648,6 +708,8 @@ app.registerExtension({
     // 悬停 450ms 才开始试播(避免扫过一排卡片就乱响/乱下流量), 离开立刻停
     function bindHoverPlay(card, videoUrl, enabled) {
       if (!enabled || !videoUrl) return;
+      // v1.3.16: 视频卡本身已是流式 <video>(眼到即放), 不再叠一层试播
+      if (card.querySelector("video.asm-thumbvid")) return;
       card.addEventListener("mouseenter", () => {
         if (hoverTimer) clearTimeout(hoverTimer);
         hoverTimer = setTimeout(() => {
@@ -977,7 +1039,8 @@ app.registerExtension({
       const thumbEl = isAud
         ? audioCover(runPoster(r), "♪")
         : (isVid
-          ? imgWithPoster(runPoster(r), full)
+          // v1.3.16: 视频卡直接流式首帧, 不再等 ffmpeg 抽封面; 归档现成 thumb 当 poster
+          ? videoCardEl(full, (!isOutRun(r) && r.thumb) ? mediaUrl(r.dir, r.thumb) : "")
           : imgWithThumb(
             isGifName(r.media) ? ""
               : (isOutRun(r) ? imgThumbUrlOut(r.rel, r.mtime || r.time)
@@ -1038,7 +1101,8 @@ app.registerExtension({
         gridEl.appendChild($el("div.asm-empty", { textContent: t("没有匹配的产物") }));
         return;
       }
-      for (const r of list) renderCard(r, gridEl, list);
+      // v1.3.16: 分批渲染 —— 先画首批 60 张, 余下按帧追加; 选中逻辑仍基于全量 list
+      appendInBatches(gridEl, list, (r, frag) => renderCard(r, frag, list));
     }
 
     function countOf(d) {
@@ -1231,7 +1295,8 @@ app.registerExtension({
       if (next < 0 || next >= flatTree.length) return;
       goToFolder(flatTree[next].rel, true);
     }
-    function renderFileCard(f) {
+    function renderFileCard(f, container) {
+      const target = container || fGrid;
       const on = selected.has(f.rel);
       const isVid = isVideoRenderF(f);
       const isAud = isAudioRenderF(f);
@@ -1243,8 +1308,8 @@ app.registerExtension({
         // v1.3.10: 音频没有画面 —— 用后端按需生成的波形图当封面, 无 ffmpeg 时退 ♪ 图标
         thumbEl = audioCover(posterUrlOut(f.rel), "♪");
       } else if (isVid) {
-        // v1.3.6: 视频卡片显示真实首帧(归档 thumb 优先, 否则按需生成), 不再是黑块
-        thumbEl = imgWithPoster((f.run_dir && f.thumb) ? mediaUrl(f.run_dir, f.thumb) : posterUrlOut(f.rel), full);
+        // v1.3.16: 视频卡直接流式首帧, 不再等 ffmpeg 抽封面; 归档 thumb 当 poster
+        thumbEl = videoCardEl(full, (f.run_dir && f.thumb) ? mediaUrl(f.run_dir, f.thumb) : "");
       } else {
         // v1.3.15: 图片卡只拉缩略图 —— 已备份的条目直接用归档时生成好的 thumb.jpg,
         // 其余让后端现生成; .gif 保持原图(动图不能被冻成首帧)
@@ -1278,7 +1343,7 @@ app.registerExtension({
         }
         pickInFolder(f.rel, ev);
       };
-      fGrid.appendChild(card);
+      target.appendChild(card);
     }
     // 右栏文件: 复用搜索框 + 全部/图片/视频 筛选, 再按同一 sortMode 排
     function filterFolderFiles() {
@@ -1310,7 +1375,8 @@ app.registerExtension({
         }
         return;
       }
-      for (const f of files) renderFileCard(f);
+      // v1.3.16: 分批渲染 —— pickInFolder 的 Shift 连选基于 filterFolderFiles() 全量重算, 不受分批影响
+      appendInBatches(fGrid, files, (f, frag) => renderFileCard(f, frag));
     }
     // 文件夹视图里的点选(多选): 复用 multi / selected(存 rel), 支持 Shift 连选
     function pickInFolder(rel, ev) {

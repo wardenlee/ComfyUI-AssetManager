@@ -20,7 +20,7 @@ WEB_DIRECTORY = "web"
 NODE_CLASS_MAPPINGS = {}
 NODE_DISPLAY_NAME_MAPPINGS = {}
 
-__version__ = "1.3.15"
+__version__ = "1.3.16"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _cfg = assets_core.load_config(BASE_DIR)
@@ -345,7 +345,18 @@ async def asset_thumb(request):
         poster = None
     if not poster:
         return web.Response(status=404, text="no poster", headers={"Cache-Control": "no-store"})
-    return web.FileResponse(poster, headers={"Cache-Control": "public, max-age=604800"})
+    # v1.3.16: 缓存文件名(路径+大小+mtime+宽度+版本做键)本身就是内容签名, 拿它当 ETag。
+    # 浏览器每次问一句, 没变就 304 空回 —— 比一周硬缓存更能反映源文件改动, 又不重传字节。
+    try:
+        _st = poster.stat()
+        etag = '"%s-%d"' % (poster.name, _st.st_size)
+    except OSError:
+        etag = '"%s"' % poster.name
+    _cache_headers = {"ETag": etag, "Cache-Control": "public, max-age=0, must-revalidate"}
+    _inm = request.headers.get("If-None-Match", "")
+    if _inm and etag in [s.strip() for s in _inm.split(",")]:
+        return web.Response(status=304, headers=_cache_headers)
+    return web.FileResponse(poster, headers=_cache_headers)
 
 
 @PromptServer.instance.routes.post("/asset/touch_open")

@@ -5,6 +5,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 > 本文件记录 **ComfyUI-AssetManager** 的所有重要改动，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.16] - 2026-12-21
+
+### Added · 新增
+
+- **Video cards stream the first frame instead of waiting for ffmpeg.** The single biggest remaining cause of "slow thumbnails" was videos: each card pointed at `/asset/thumb?src=...`, and the first view of every video had to wait for ffmpeg to decode a frame and write a cache file before anything appeared. Cards now render a muted, looping `<video>` that streams straight from the source — the browser shows the first frame as bytes arrive, with **zero server-side wait**. Archived entries reuse the `thumb.jpg` already written at archive time as a `poster`; output videos skip extraction entirely. If the browser can't decode a stream (unsupported codec / `moov` at EOF), the card falls back to the old poster + canvas capture path.
+  **视频卡改为流式首帧，不再等 ffmpeg。** "缩略图慢"最后的大头是视频：每张卡都指向 `/asset/thumb?src=...`，第一次看每个视频都要等 ffmpeg 解码一帧、写缓存才有画面。现在卡片直接渲染静音循环的 `<video>`，从源文件流式拉取 —— 浏览器边下边显首帧，**服务端零等待**。归档条目复用归档时写好的 `thumb.jpg` 当 `poster`；output 视频完全不抽帧。浏览器解不了流（编码不支持 / `moov` 在文件尾）时，卡片回退到老的封面 + canvas 截帧兜底。
+- **Lazy media loading via IntersectionObserver.** Video cards don't set `src` until they're within 400px of the viewport (`rootMargin: "400px 0px"`), so a 200-item folder no longer kicks off dozens of simultaneous video downloads. Images keep the browser's native `loading="lazy"`. Once a card enters view it's unobserved, so scrolling back is instant.
+  **视频卡用 IntersectionObserver 眼到加载。** 视频卡进入视口前 400px 才赋 `src`（`rootMargin: "400px 0px"`），200 个文件的文件夹不会一上来就并发下几十个视频。图片仍用浏览器原生 `loading="lazy"`。卡片进视口即取消观察，滚回来是瞬时的。
+- **Batched rendering (60 at a time).** `renderGrid` / `renderFolder` no longer build the entire grid in one pass. The first 60 cards go in via a `DocumentFragment`, the rest are appended one frame at a time. Selection still works against the full `list`, so Shift-range selection, keyboard navigation and multi-select are unchanged — a new verifier pins both layers.
+  **分批渲染（每批 60 张）。** `renderGrid` / `renderFolder` 不再一次性建整个网格。前 60 张用 `DocumentFragment` 一次插入，其余逐帧追加。选中逻辑仍基于全量 `list`，所以 Shift 连选、键盘导航、多选完全不变 —— 新验证器钉死这两层。
+
+### Changed · 变更
+
+- **Image thumbnails: WebP first, EXIF-correct, ETag-304.** Thumbnails now prefer WebP (smaller at the same width, falls back to JPEG if Pillow lacks WebP), honour EXIF orientation so phone photos aren't sideways, and carry an ETag derived from the cache filename. A repeat request with `If-None-Match` returns `304` instead of re-sending bytes; `Cache-Control` is now `public, max-age=0, must-revalidate` instead of a one-week hard cache, so an overwritten source is reflected on the next view.
+  **图片缩略图：WebP 优先、EXIF 转正、ETag-304。** 缩略图优先 WebP（同宽更小，Pillow 没编 WebP 就退 JPEG），按 EXIF 转正避免手机照片躺倒，并用缓存文件名派生 ETag。带 `If-None-Match` 的重复请求返回 `304` 而不是重传字节；`Cache-Control` 从一周硬缓存改为 `public, max-age=0, must-revalidate`，源文件被覆盖后下一次查看就能反映。
+- **Thumbnail cache hygiene: in-flight coalescing + bounded pruning.** Concurrent requests for the same image now share one decode via an `Event` (leader does the work, followers wait), so a screenful of duplicates no longer spins up three Pillow passes. Every 200 builds the cache directory is swept and trimmed to at most 20,000 files by mtime, so long-lived installs don't grow without limit.
+  **缩略图缓存卫生：并发合并 + 有界淘汰。** 同一张图的并发请求现在用 `Event` 共用一次解码（leader 干活、followers 等），一屏里的重复卡片不会再起三遍 Pillow。每生成 200 张扫一次缓存目录，按 mtime 裁到最多 20,000 个文件，长期使用的安装不会无限膨胀。
+
+### Notes · 说明
+
+- **Known boundary: videos with `moov` at the end of the file may still buffer.** Browsers need the MP4 index before they can show a frame; files not written with fast-start may wait until enough bytes arrive. The poster fallback covers the decode-failure case, but a slow first frame on such files is a property of the source encoding, not this plugin. Re-encoding with fast-start (`-movflags +faststart`) fixes it.
+  **已知边界：`moov` 在文件尾的视频仍可能要缓冲。** 浏览器需要 MP4 索引才能出帧；没写 fast-start 的文件可能要等到足够字节到位。poster 兜底覆盖的是解码失败的情形，这类文件首帧慢是源编码的属性，不是插件的问题。用 fast-start 重编码（`-movflags +faststart`）可解决。
+
 ## [1.3.15] - 2026-12-14
 
 ### Added · 新增

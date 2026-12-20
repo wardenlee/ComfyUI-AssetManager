@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageOps
     HAS_PIL = True
 except Exception:
     HAS_PIL = False
@@ -483,8 +483,53 @@ def ensure_video_poster(media_path, cache_dir, cfg):
 # 缓存命名与视频封面同一套路(路径+大小+mtime 做键, 文件一改自然换新文件), 但用独立
 # 版本号 + 带宽进键: 改 thumb_width 会换新文件, 不会继续喂旧宽度的图。
 # ---------------------------------------------------------------------------
-IMG_THUMB_CACHE_VER = "i1"
+IMG_THUMB_CACHE_VER = "i2"      # v1.3.16: 换 WebP 优先 + ETag, 旧 i1 缓存自然不再命中
 _IMG_THUMB_SEM = threading.BoundedSemaphore(3)   # 一次滚屏别把 CPU 打满(GIL 只放行 C 层)
+_IMG_THUMB_PRUNE_EVERY = 200    # 每生成 200 张扫一次缓存目录(不是每次都扫)
+_IMG_THUMB_MAX = 20000
+_IMG_THUMB_STATE = {"builds": 0}
+_IMG_THUMB_INFLIGHT = {}        # key -> Event: 同一张图同时被请求时只解码一次
+_IMG_THUMB_INFLIGHT_LOCK = threading.Lock()
+_IMG_THUMB_EXT = {"ext": None}
+
+
+def image_thumb_ext():
+    """v1.3.16: 优先 WebP(同宽更小), Pillow 没编进去就退回 jpg。"""
+    ext = _IMG_THUMB_EXT.get("ext")
+    if ext:
+        return ext
+    ext = ".jpg"
+    try:
+        Image.init()
+        if ".webp" in Image.registered_extensions():
+            ext = ".webp"
+    except Exception:
+        ext = ".jpg"
+    _IMG_THUMB_EXT["ext"] = ext
+    return ext
+
+
+def prune_image_thumb_cache(cache_dir):
+    """v1.3.16: 尽力而为的淘汰 —— 超过 2 万个按 mtime 删最旧, 不管到没到都只是日志quiet。"""
+    _IMG_THUMB_STATE["builds"] = _IMG_THUMB_STATE.get("builds", 0) + 1
+    if _IMG_THUMB_STATE["builds"] % _IMG_THUMB_PRUNE_EVERY:
+        return 0
+    try:
+        files = [f for f in Path(cache_dir).iterdir()
+                 if f.is_file() and f.suffix.lower() in (".jpg", ".webp")]
+        if len(files) <= _IMG_THUMB_MAX:
+            return 0
+        files.sort(key=lambda f: f.stat().st_mtime_ns)
+        gone = 0
+        for stale in files[:len(files) - _IMG_THUMB_MAX]:
+            try:
+                stale.unlink()
+                gone += 1
+            except OSError:
+                pass
+        return gone
+    except Exception:
+        return 0
 
 
 def thumb_width_of(cfg):
@@ -495,8 +540,8 @@ def thumb_width_of(cfg):
         return 480
 
 
-def image_thumb_cache_file(media_path, cache_dir, width):
-    """缩略图缓存路径: 源文件 路径+大小+mtime+宽度 变化即换新键"""
+def image_thumb_cache_key(media_path, width):
+    """v1.3.16: 缓存文件名 = ETag —— 路径+大小+mtime+宽度+格式版本, 内容一变键就变。"""
     p = Path(media_path)
     try:
         st = p.stat()
@@ -504,8 +549,21 @@ def image_thumb_cache_file(media_path, cache_dir, width):
                                   st.st_size, st.st_mtime_ns)
     except OSError:
         return None
-    name = "t" + hashlib.sha1(key.encode("utf-8", "replace")).hexdigest() + ".jpg"
-    return Path(cache_dir) / name
+    return hashlib.sha1(key.encode("utf-8", "replace")).hexdigest()
+
+
+def image_thumb_cache_file(media_path, cache_dir, width):
+    """缩略图缓存路径: 源文件 路径+大小+mtime+宽度 变化即换新键(扩展名 WebP 优先)"""
+    key = image_thumb_cache_key(media_path, width)
+    if key is None:
+        return None
+    p = Path(cache_dir) / ("t" + key + image_thumb_ext())
+    # v1.3.16: WebP 保存失败会回退成同 key 的 .jpg, 下次直接吃那份, 不必重生成
+    if not p.is_file():
+        old = p.with_suffix(".jpg")
+        if old.is_file() and old.stat().st_size > 0:
+            return old
+    return p
 
 
 def ensure_image_thumb(media_path, cache_dir, cfg):
@@ -528,52 +586,94 @@ def ensure_image_thumb(media_path, cache_dir, cfg):
             return dst
     except OSError:
         pass
-    with _IMG_THUMB_SEM:
+
+    # v1.3.16: 同一张图被同时请求(滚屏时一屏里可能重复出现) → 只让第一个线程解码,
+    # 其余等它落盘; 和参考仓库的 _THUMB_INFLIGHT 同一套路, 但这里用 Event(同步线程)。
+    key = image_thumb_cache_key(p, width)
+    with _IMG_THUMB_INFLIGHT_LOCK:
+        ev = _IMG_THUMB_INFLIGHT.get(key)
+        leader = ev is None
+        if leader:
+            ev = threading.Event()
+            _IMG_THUMB_INFLIGHT[key] = ev
+    if not leader:
+        ev.wait(timeout=30)
         try:
             if dst.is_file() and dst.stat().st_size > 0:
                 return dst
         except OSError:
             pass
-        try:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-        except Exception:
-            return None
-        tmp = dst.with_name("%s.%d.part.jpg" % (dst.stem, threading.get_ident()))
-        src = None
-        out = None
-        try:
-            src = Image.open(str(p))
+        return None
+
+    try:
+        with _IMG_THUMB_SEM:
             try:
-                # JPEG 走 draft 只解 1/2、1/4、1/8 尺寸, 省掉大部分解码; PNG/WEBP 上是空操作
-                src.draft("RGB", (width, width))
-            except Exception:
-                pass
-            out = src.convert("RGB") if src.mode not in ("RGB", "L") else src
-            out.thumbnail((width, width))
-            out.save(str(tmp), "JPEG", quality=80, optimize=True, progressive=True)
-            if tmp.is_file() and tmp.stat().st_size > 0:
-                os.replace(str(tmp), str(dst))
-                return dst
-        except Exception:
-            pass
-        finally:
-            # 必须显式关: Windows 上句柄没放, 源文件就删不掉/改不了名
-            try:
-                if out is not None and out is not src:
-                    out.close()
-            except Exception:
+                if dst.is_file() and dst.stat().st_size > 0:
+                    return dst
+            except OSError:
                 pass
             try:
-                if src is not None:
-                    src.close()
+                dst.parent.mkdir(parents=True, exist_ok=True)
+            except Exception:
+                return None
+            ext = image_thumb_ext()
+            tmp = dst.with_name("%s.%d.part%s" % (dst.stem, threading.get_ident(), ext))
+            src = None
+            out = None
+            try:
+                src = Image.open(str(p))
+                try:
+                    # JPEG 走 draft 只解 1/2、1/4、1/8 尺寸, 省掉大部分解码; PNG/WEBP 上是空操作
+                    src.draft("RGB", (width, width))
+                except Exception:
+                    pass
+                # v1.3.16: 手机照片常带旋转标记, 不转正的话缩略图会躺倒
+                try:
+                    out = ImageOps.exif_transpose(src)
+                except Exception:
+                    out = src
+                if out.mode not in ("RGB", "L"):
+                    out = out.convert("RGB")
+                out.thumbnail((width, width))
+                if ext == ".webp":
+                    try:
+                        out.save(str(tmp), "WEBP", quality=82, method=4)
+                    except Exception:
+                        # Pillow 实际没编进 WebP → 退回 JPEG(扩展名同步换)
+                        ext = ".jpg"
+                        dst = dst.with_suffix(".jpg")
+                        tmp = dst.with_name("%s.%d.part.jpg" % (dst.stem, threading.get_ident()))
+                        out.save(str(tmp), "JPEG", quality=80, optimize=True, progressive=True)
+                else:
+                    out.save(str(tmp), "JPEG", quality=80, optimize=True, progressive=True)
+                if tmp.is_file() and tmp.stat().st_size > 0:
+                    os.replace(str(tmp), str(dst))
+                    prune_image_thumb_cache(cache_dir)
+                    return dst
             except Exception:
                 pass
-        try:
-            if tmp.exists():
-                tmp.unlink()
-        except OSError:
-            pass
-    return None
+            finally:
+                # 必须显式关: Windows 上句柄没放, 源文件就删不掉/改不了名
+                try:
+                    if out is not None and out is not src:
+                        out.close()
+                except Exception:
+                    pass
+                try:
+                    if src is not None:
+                        src.close()
+                except Exception:
+                    pass
+            try:
+                if tmp.exists():
+                    tmp.unlink()
+            except OSError:
+                pass
+        return None
+    finally:
+        with _IMG_THUMB_INFLIGHT_LOCK:
+            _IMG_THUMB_INFLIGHT.pop(key, None)
+        ev.set()
 
 
 def ensure_media_poster(media_path, cache_dir, cfg):
