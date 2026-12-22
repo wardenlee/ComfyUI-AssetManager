@@ -5,6 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 > 本文件记录 **ComfyUI-AssetManager** 的所有重要改动，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.17] - 2026-12-22
+
+### Changed · 变更
+
+- **Folder-view left column: 4 equal-width button columns, no wasted space.** The two button rows (`新建 / 改名 / 删除 / 刷新` and `多选 / 剪切 / 粘贴 / 下载`) used to be flexbox with content-sized buttons, leaving empty space on the right of the 252px column. They are now a 4-column grid (`repeat(4, minmax(0, 1fr))`) that fills the full width, with a uniform 12px font size, centered labels, and tree rows that fill the column width as well.
+  **文件夹视图左栏：4 列等宽按钮，右侧不留空。** 原来两行按钮（新建/改名/删除/刷新、多选/剪切/粘贴/下载）按文字长短排列，252px 左栏右侧空一块。现在改成 4 列等宽网格铺满整栏，字号统一 12px、文字居中，文件夹树行也占满整栏宽度。
+- **One root button replaces the redundant breadcrumb + tree root row.** Between the buttons and the divider, the breadcrumb used to repeat the currently selected folder that was already highlighted in the tree below. That line is now a single 「根目录」 button that takes you back to root and highlights when you're already at root; the hardcoded 「根」 row at the top of the tree is removed. `↑` / `↓` keyboard navigation and Shift-range folder selection now operate on real subfolders only.
+  **一行「根目录」按钮取代重复的面包屑和树顶「根」行。** 按钮与横线之间原来显示当前所在文件夹路径，和下面树里高亮的那行重复。现在改为一行「根目录」按钮（点它回根，在根目录时高亮），树里原本硬编码的第一行「根」同时移除。`↑` / `↓` 键盘导航与 Shift 连选现在只针对真实子目录。
+
+### Notes · 说明
+
+- **Unchanged by design:** the **last download record** pinned to the bottom of the left column stays persistent across folder switches, view switches, panel close/reopen and page reload — it only changes when a new download finishes. The automatic restoration of the last-used view (grid / calendar / folder) on panel open also stays as is.
+  **刻意保持不变：** 左栏底部「上次下载」记录持久不消失，切文件夹、切视图、关面板、刷新页面都不改它，只有新的下载完成才覆盖；打开面板时自动恢复上次所用视图（网格 / 日历 / 文件夹）的行为也保持原样。
+
 ## [1.3.16] - 2026-12-21
 
 ### Added · 新增

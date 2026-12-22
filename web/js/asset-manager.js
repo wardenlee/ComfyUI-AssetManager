@@ -128,16 +128,14 @@ const STYLE = `
 .asm-fscroll { flex:1 1 auto; min-height:0; overflow:auto; padding-right:10px; }
 .asm-dlfoot { flex:0 0 auto; padding-top:6px; border-top:1px solid var(--border-color,#3a3a3a); font-size:11px; color:var(--descrip-text,#888); line-height:1.5; word-break:break-all; }
 .asm-dlfoot b { color:var(--fg-color,#ddd); font-weight:600; }
-.asm-fbtns { display:flex; flex-wrap:wrap; gap:6px; }
-.asm-fbtns .asm-btn { padding:4px 8px; font-size:12px; }
-/* v1.2.3: 导航行常驻并预留固定高度 —— 否则在根目录隐藏它会让整棵树上下跳 */
-.asm-crumbs { display:flex; flex-wrap:wrap; align-items:center; font-size:12px; color:var(--descrip-text,#aaa); margin:8px 0 6px; word-break:break-all; line-height:1.7; min-height:22px; }
-.asm-crumb { cursor:pointer; color:#5b8cff; }
-.asm-crumb:hover { text-decoration:underline; }
-.asm-crumbsep { color:var(--descrip-text,#888); }
+/* v1.3.17: 4 列等宽铺满左栏, 不再按文字长短留白; 字号统一 12px */
+.asm-fbtns { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+.asm-fbtns .asm-btn { padding:4px 0; font-size:12px; text-align:center; width:100%; box-sizing:border-box; }
+/* v1.3.17: 横线之上只放一行「根目录」按钮, 取代原当前文件夹面包屑(与树里高亮重复) */
+.asm-rootbtn { display:block; width:100%; box-sizing:border-box; margin:8px 0 6px; padding:5px 0; font-size:12px; text-align:center; }
 .asm-tree { border-top:1px solid var(--border-color,#3a3a3a); padding-top:4px; }
-/* v1.2.2: 文件夹名自动换行(不再省略号截断) */
-.asm-trow { padding:5px 8px; font-size:12px; cursor:pointer; border-radius:6px; white-space:normal; word-break:break-all; line-height:1.35; color:var(--descrip-text,#bbb); }
+/* v1.2.2: 文件夹名自动换行(不再省略号截断); v1.3.17: 占满整栏宽度 */
+.asm-trow { box-sizing:border-box; padding:5px 8px; font-size:12px; cursor:pointer; border-radius:6px; white-space:normal; word-break:break-all; line-height:1.35; color:var(--descrip-text,#bbb); }
 .asm-trow:hover { background:rgba(91,140,255,.15); color:var(--fg-color,#eee); }
 .asm-trow.cur { background:rgba(91,140,255,.22); color:#5b8cff; font-weight:600; }
 .asm-trow.sel { background:rgba(91,140,255,.16); }
@@ -355,6 +353,7 @@ app.registerExtension({
       "确定要彻底删除该批次吗? 删除后无法恢复。": "Permanently delete this batch? This cannot be undone.",
       "确定要清空回收站吗? 全部批次将永久删除, 无法恢复。": "Empty the trash? All batches will be permanently deleted. This cannot be undone.",
       "根": "Root",
+      "根目录": "Root folder",   // v1.3.17: 左栏横线之上的回根按钮
       "下载": "Download",
       "（根目录不能改名）": "(the root folder cannot be renamed)",
       "（根目录不能删除）": "(the root folder cannot be deleted)",
@@ -824,8 +823,9 @@ app.registerExtension({
       renderCal();
     }
 
-    // ---------- 文件夹视图骨架(左栏: 按钮区 → 面包屑 → 文件夹树; 右栏: 纯图片网格) ----------
-    const fCrumbs = $el("div.asm-crumbs");
+    // ---------- 文件夹视图骨架(左栏: 4列按钮 → 根目录按钮 → 文件夹树 → 底部下载记录; 右栏: 纯图片网格) ----------
+    // v1.3.17: 横线之上只放一行「根目录」按钮, 取代原当前文件夹面包屑(与树里高亮重复)
+    const fRootBtn = bindText($el("button.asm-btn.asm-rootbtn", { onclick: () => goToFolder("") }), "根目录");
     const fTreeEl = $el("div.asm-tree");
     // 新增按钮一律无图标(契约 §6.3); 顺序: 新建 改名 删除 多选 剪切 粘贴 下载 刷新
     const fNewBtn = bindText($el("button.asm-btn", { onclick: () => newFolder() }), "新建");
@@ -845,7 +845,7 @@ app.registerExtension({
     const fScroll = $el("div.asm-fscroll", {}, [
       fRowFolder,
       fRowPick,
-      fCrumbs,
+      fRootBtn,
       fTreeEl,
     ]);
     const fSide = $el("div.asm-fside", {}, [fScroll, fDlFoot]);
@@ -1189,21 +1189,12 @@ app.registerExtension({
     function treeSig(flat) {
       return flat.map((n) => n.rel + ":" + (n.file_count || 0)).join("|");
     }
-    // v1.2.2: 面包屑不再显示 "output 根" 说明文字; v1.2.3: 该行**常驻**(根目录时为空但占位),
-    // 否则"点根→隐藏→整棵树上移 / 点文件夹→出现→整棵树下移"会上下跳动
-    function renderCrumbs() {
-      fCrumbs.innerHTML = "";
-      const parts = folderPath ? folderPath.split("/") : [];
-      let acc = "";
-      for (let i = 0; i < parts.length; i++) {
-        acc = acc ? acc + "/" + parts[i] : parts[i];
-        const rel = acc;
-        if (i > 0) fCrumbs.appendChild($el("span.asm-crumbsep", { textContent: " / " }));
-        fCrumbs.appendChild($el("span.asm-crumb", { textContent: parts[i], onclick: () => goToFolder(rel) }));
-      }
+    // v1.3.17: 根目录按钮常驻横线之上, 位于根目录时高亮(树里已无「根」行, 由它承担当前项指示)
+    function renderRootBtn() {
+      fRootBtn.classList.toggle("on", !folderPath);
     }
-    // 左栏文件夹树: v1.2.2 顶部固定一行「根」(取代已删除的面包屑根说明);
-    // 每行 = 勾选位 + 名称(文件数); 缩进 12px/级; 当前项高亮
+    // 左栏文件夹树: 每行 = 勾选位 + 名称(文件数); 缩进 12px/级; 当前项高亮
+    // v1.3.17: 原先硬编码的第一行「根」已移到横线上方的独立按钮, 树里只列真实子目录
     function mkTreeRow(rel, name, depth, count) {
       const row = $el("div.asm-trow");
       row.style.paddingLeft = (4 + (depth || 0) * 12) + "px";
@@ -1218,8 +1209,8 @@ app.registerExtension({
       return row;
     }
     function renderTree() {
-      flatTree = [{ rel: "", name: t("根"), depth: 0, file_count: null, children: [] }]
-        .concat(buildFlatTree((folderTree && folderTree.nodes) || [], []));
+      // v1.3.17: 不再硬编码「根」行(已移到横线上方的独立按钮), 树里只列真实子目录
+      flatTree = buildFlatTree((folderTree && folderTree.nodes) || [], []);
       fTreeEl.innerHTML = "";
       treeRowEls = {};
       treeCurEl = null;
@@ -1230,6 +1221,7 @@ app.registerExtension({
       updateTreeHighlight(false);
     }
     function updateTreeHighlight(scroll) {
+      renderRootBtn();   // v1.3.17: 根目录时高亮横线之上的「根目录」按钮
       if (treeCurEl) treeCurEl.classList.remove("cur");
       treeCurEl = treeRowEls[folderPath] || null;
       if (treeCurEl) {
@@ -1354,7 +1346,7 @@ app.registerExtension({
     }
     // 右栏 = 纯图片网格(无按钮条, 无文件夹磁贴)
     function renderFolder() {
-      renderCrumbs();
+      renderRootBtn();
       const files = filterFolderFiles();
       const total = (folderData.files || []).length;
       fGrid.innerHTML = "";
@@ -1408,7 +1400,7 @@ app.registerExtension({
       const next = rel || "";
       if (next !== folderPath) { selected.clear(); selAnchor = null; updateBatchBtn(); }
       folderPath = next;
-      renderCrumbs();   // 面包屑立刻跟随, 不等右侧 fetch
+      renderRootBtn();   // 回根按钮的高亮立刻跟随, 不等右侧 fetch
       loadFolder(next);
     }
     async function loadFolder(rel) {
